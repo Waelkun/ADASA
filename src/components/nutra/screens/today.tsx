@@ -420,15 +420,13 @@ export function TodayScreen() {
                       <span className="text-sm font-bold tabular whitespace-nowrap">
                         {nf(l.kcal)}
                       </span>
-                      {per100OfLog(l) && (
-                        <button
-                          aria-label={`${t("edit_amount")} ${l.name}`}
-                          onClick={() => setEditingLog(l)}
-                          className="size-11 grid place-items-center rounded-full text-muted-foreground hover:text-primary hover:bg-accent transition-colors active:scale-95 ms-1"
-                        >
-                          <Pencil className="size-4.5" />
-                        </button>
-                      )}
+                      <button
+                        aria-label={`${t("edit_entry")} ${l.name}`}
+                        onClick={() => setEditingLog(l)}
+                        className="size-11 grid place-items-center rounded-full text-muted-foreground hover:text-primary hover:bg-accent transition-colors active:scale-95 ms-1"
+                      >
+                        <Pencil className="size-4.5" />
+                      </button>
                       <button
                         aria-label={`${t("delete")} ${l.name}`}
                         onClick={() =>

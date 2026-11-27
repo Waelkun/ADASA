@@ -535,6 +535,21 @@ const dict = {
   change_photo: { ar: "تغيير الصورة", en: "Change photo" },
   add_photo: { ar: "أضف صورة", en: "Add photo" },
   photo_saved: { ar: "تم حفظ صورة المنتج", en: "Product photo saved" },
+  crop_title: { ar: "اضبط الصورة", en: "Adjust photo" },
+  crop_hint: { ar: "اسحب الصورة لتحط المنتج بالنص — وكبّر أو صغّر", en: "Drag to centre the product — zoom in or out" },
+  crop_use: { ar: "استخدم هالصورة", en: "Use photo" },
+  crop_other: { ar: "صورة ثانية", en: "Other photo" },
+  zoom: { ar: "تكبير", en: "Zoom" },
+  zoom_in: { ar: "كبّر", en: "Zoom in" },
+  zoom_out: { ar: "صغّر", en: "Zoom out" },
+  edit_entry: { ar: "تعديل الإدخال", en: "Edit entry" },
+  edit_values: { ar: "تعديل القيم", en: "Edit values" },
+  hide_values: { ar: "إخفاء", en: "Hide" },
+  product_updated: { ar: "تم تحديث المنتج", en: "Product updated" },
+  product_edit_note: { ar: "التعديل بينحفظ على المنتج بمنتجاتك", en: "Changes are saved to this product" },
+  delete_product: { ar: "حذف المنتج من منتجاتي", en: "Delete from my foods" },
+  delete_product_confirm: { ar: "اضغط مرة ثانية للتأكيد", en: "Tap again to confirm" },
+  product_deleted: { ar: "انحذف المنتج", en: "Product deleted" },
 } as const;
 
 export type DictKey = keyof typeof dict;

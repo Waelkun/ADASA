@@ -166,6 +166,8 @@ export function useUpdateFoodLog() {
       ...body
     }: {
       id: string;
+      name?: string;
+      mealType?: string;
       grams?: number;
       kcal?: number;
       proteinG?: number;
@@ -380,6 +382,24 @@ export function useVoiceLog() {
   return useMutation({
     mutationFn: (body: { audio?: string; text?: string }) =>
       jsend<VoiceLogResult>("/api/voice-log", "POST", { ...body, dayDate: localDayStr() }),
+  });
+}
+
+/** edit a saved product (name, brand, serving, per-100g values) */
+export function useUpdateFood() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...body }: { id: string } & Record<string, unknown>) =>
+      jsend<Food>(`/api/foods/${id}`, "PATCH", body),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["foods"] }),
+  });
+}
+
+export function useDeleteFood() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => jsend<{ ok: boolean }>(`/api/foods/${id}`, "DELETE"),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["foods"] }),
   });
 }
 

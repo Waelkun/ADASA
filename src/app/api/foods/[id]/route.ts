@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { createClient, getAuthUser } from "@/lib/supabase/server";
-import { jsonError } from "@/lib/server";
+import { clampNum, clampNumOrNull, jsonError } from "@/lib/server";
 import { mapFoodFromDb } from "@/lib/mappers";
 
 /** PATCH /api/foods/:id — toggle favorite / edit basic fields */
@@ -21,6 +21,17 @@ export async function PATCH(
     if (typeof body.isFavorite === "boolean") {
       updates.is_favorite = body.isFavorite;
     }
+    // editable product fields (same caps as POST)
+    if (typeof body.name === "string" && body.name.trim()) updates.name = body.name.trim().slice(0, 80);
+    if (body.brand !== undefined) {
+      updates.brand = typeof body.brand === "string" && body.brand.trim() ? body.brand.trim().slice(0, 60) : null;
+    }
+    if (body.servingSizeG !== undefined) updates.serving_size_g = clampNumOrNull(body.servingSizeG);
+    if (body.kcal100 != null) updates.kcal100 = clampNum(body.kcal100);
+    if (body.protein100 != null) updates.protein100 = clampNum(body.protein100);
+    if (body.carbs100 != null) updates.carbs100 = clampNum(body.carbs100);
+    if (body.fat100 != null) updates.fat100 = clampNum(body.fat100);
+
     // replace / remove the product photo (compressed data URL, same cap as POST)
     if (body.imageUrl === null) {
       updates.image_url = null;

@@ -245,4 +245,6 @@ export interface PendingFood {
   /** meal-estimate breakdown + what the AI corrected (estimate flow only) */
   mealItems?: MealEstimateItem[];
   corrections?: string[];
+  /** full (compressed) original photo — lets the user re-position the round thumbnail */
+  sourceImage?: string | null;
 }

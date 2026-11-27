@@ -19,7 +19,11 @@ type ScanErrorKind =
   | "daily_limit_exceeded"
   | "generic";
 
-export function ScanSheet({ onResult }: { onResult: (r: ScanResult, thumb: string | null) => void }) {
+export function ScanSheet({
+  onResult,
+}: {
+  onResult: (r: ScanResult, thumb: string | null, full: string | null) => void;
+}) {
   const { t } = useI18n();
   const sheet = useAppStore((s) => s.sheet);
   const closeSheet = useAppStore((s) => s.closeSheet);
@@ -73,7 +77,7 @@ export function ScanSheet({ onResult }: { onResult: (r: ScanResult, thumb: strin
           // small compressed thumbnail kept with the entry (front photo preferred)
           // only the product/front photo makes a useful card image — a label photo is just text
           const thumb = frontImg ? await makeThumbnail(frontImg) : null;
-          onResult(r, thumb);
+          onResult(r, thumb, frontImg);
           setLabelImg(null);
           setFrontImg(null);
           setNote("");

@@ -43,7 +43,7 @@ const BLANK_MANUAL: PendingFood = {
 };
 
 /** convert scan result -> pending food (derive per-100g if only per-serving) */
-function scanToPending(r: ScanResult, thumb?: string | null): PendingFood {
+function scanToPending(r: ScanResult, thumb?: string | null, full?: string | null): PendingFood {
   let kcal100 = r.per_100g?.kcal ?? null;
   let p100 = r.per_100g?.protein_g ?? null;
   let c100 = r.per_100g?.carbs_g ?? null;
@@ -76,12 +76,13 @@ function scanToPending(r: ScanResult, thumb?: string | null): PendingFood {
     fiber100: r.per_100g?.fiber_g ?? null,
     salt100: r.per_100g?.salt_g ?? null,
     imageUrl: thumb ?? null,
+    sourceImage: full ?? null,
     estimatedWeightG: r.estimated_weight_g ?? null,
   };
 }
 
 /** AI meal estimate -> pending food (per-100g of the whole plate, default = whole meal) */
-function estimateToPending(r: MealEstimate, thumb: string | null): PendingFood {
+function estimateToPending(r: MealEstimate, thumb: string | null, full: string | null): PendingFood {
   return {
     name: r.dish_name,
     brand: null,
@@ -95,6 +96,7 @@ function estimateToPending(r: MealEstimate, thumb: string | null): PendingFood {
     sanityOk: true,
     notes: r.notes,
     imageUrl: thumb,
+    sourceImage: full,
     estimatedWeightG: r.total_weight_g,
     mealItems: r.items,
     corrections: r.corrections,
@@ -294,9 +296,9 @@ function AppShell() {
   const isManual = sheet === "manual-food";
   const confirmOpen = pendingFood != null || isManual;
 
-  const handleScanResult = (r: ScanResult, thumb: string | null) => {
+  const handleScanResult = (r: ScanResult, thumb: string | null, full: string | null) => {
     closeSheet(); // close scan sheet
-    setPendingFood(scanToPending(r, thumb));
+    setPendingFood(scanToPending(r, thumb, full));
   };
 
   const hour = new Date().getHours();
@@ -374,9 +376,9 @@ function AppShell() {
       <QuickAddSheet />
       <ScanSheet onResult={handleScanResult} />
       <EstimateSheet
-        onResult={(r, thumb) => {
+        onResult={(r, thumb, full) => {
           closeSheet();
-          setPendingFood(estimateToPending(r, thumb));
+          setPendingFood(estimateToPending(r, thumb, full));
         }}
       />
       <VoiceLogSheet />

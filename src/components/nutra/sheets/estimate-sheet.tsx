@@ -17,7 +17,7 @@ import { SheetShell } from "./sheet-shell";
 export function EstimateSheet({
   onResult,
 }: {
-  onResult: (r: MealEstimate, thumb: string | null) => void;
+  onResult: (r: MealEstimate, thumb: string | null, full: string | null) => void;
 }) {
   const { t } = useI18n();
   const sheet = useAppStore((s) => s.sheet);
@@ -63,7 +63,7 @@ export function EstimateSheet({
       {
         onSuccess: async (r) => {
           const thumb = img ? await makeThumbnail(img) : null;
-          onResult(r, thumb);
+          onResult(r, thumb, img);
           reset();
         },
         onError: (e: Error & { payload?: { message?: string } }) => {

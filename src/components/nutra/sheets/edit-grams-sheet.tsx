@@ -3,7 +3,8 @@
 import React, { useMemo, useState } from "react";
 import { useI18n } from "@/lib/i18n";
 import { useUpdateFoodLog } from "@/lib/api";
-import type { FoodLog } from "@/lib/types";
+import { MEAL_TYPES, type FoodLog, type MealType } from "@/lib/types";
+import { cn } from "@/lib/utils";
 import { SheetShell } from "./sheet-shell";
 import { ProductThumb } from "../product-thumb";
 import { NumInput } from "../num-input";
@@ -51,14 +52,15 @@ export function EditGramsSheet({
   const { t, nf } = useI18n();
   const updateLog = useUpdateFoodLog();
 
-  const canEdit = log != null && per100OfLog(log) != null;
+  // every entry is editable (name, meal, values, amount)
+  const canEdit = log != null;
   const open = canEdit;
 
   return (
     <SheetShell
       open={open}
       onOpenChange={(o) => !o && onClose()}
-      title={t("edit_amount")}
+      title={t("edit_entry")}
     >
       {open && log && canEdit && (
         <EditGramsForm key={log.id} log={log} onClose={onClose} />
@@ -70,7 +72,16 @@ export function EditGramsSheet({
 function EditGramsForm({ log, onClose }: { log: FoodLog; onClose: () => void }) {
   const { t, nf } = useI18n();
   const updateLog = useUpdateFoodLog();
-  const per100 = per100OfLog(log)!;
+  const base = per100OfLog(log) ?? { kcal100: 0, p: 0, c: 0, f: 0 };
+  const [name, setName] = useState(log.name);
+  const [meal, setMeal] = useState<MealType>(log.mealType);
+  const [showValues, setShowValues] = useState(false);
+  const [per100, setPer100] = useState({
+    kcal100: Math.round(base.kcal100),
+    p: Math.round(base.p * 10) / 10,
+    c: Math.round(base.c * 10) / 10,
+    f: Math.round(base.f * 10) / 10,
+  });
 
   // free-typing grams (commit on blur/Enter) — live totals follow the commit
   const [grams, setGrams] = useState<number | "">(Math.round(log.grams));
@@ -87,13 +98,15 @@ function EditGramsForm({ log, onClose }: { log: FoodLog; onClose: () => void }) 
   }, [g, per100]);
 
   const save = () => {
-    if (!Number.isFinite(g) || g <= 0) {
+    if (!Number.isFinite(g) || g <= 0 || !name.trim()) {
       toast.error(t("error_toast"));
       return;
     }
     updateLog.mutate(
       {
         id: log.id,
+        name: name.trim(),
+        mealType: meal,
         grams: Math.round(g),
         kcal: totals.kcal,
         proteinG: totals.p,
@@ -117,15 +130,77 @@ function EditGramsForm({ log, onClose }: { log: FoodLog; onClose: () => void }) 
 
   return (
     <div className="flex flex-col gap-4">
-      {/* item */}
+      {/* item: editable name */}
       <div className="flex items-center gap-3">
-        <ProductThumb src={log.imageUrl} name={log.name} className="size-12 rounded-2xl" />
-        <div className="min-w-0 flex-1">
-          <p className="text-sm font-bold truncate">{log.name}</p>
-          <p className="text-xs text-muted-foreground tabular">
-            {nf(per100.kcal100)} {t("kcal")}/{t("per_100g")}
-          </p>
+        <ProductThumb src={log.imageUrl} name={name || log.name} shape="circle" className="size-14" />
+        <input
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          aria-label={t("food_name")}
+          placeholder={t("food_name")}
+          maxLength={80}
+          className="flex-1 min-w-0 h-12 rounded-[18px] bg-secondary px-4 text-base font-bold focus:outline-none focus:ring-2 focus:ring-primary/40"
+        />
+      </div>
+
+      {/* meal */}
+      <div className="grid grid-cols-4 gap-2">
+        {MEAL_TYPES.map((m) => (
+          <button
+            key={m}
+            type="button"
+            onClick={() => setMeal(m)}
+            aria-pressed={meal === m}
+            className={cn(
+              "h-11 rounded-[18px] text-xs font-bold transition-all active:scale-95",
+              meal === m ? "bg-primary text-primary-foreground shadow-md shadow-primary/25" : "bg-secondary text-muted-foreground"
+            )}
+          >
+            {t(m as "breakfast")}
+          </button>
+        ))}
+      </div>
+
+      {/* per-100g values */}
+      <div className="rounded-2xl bg-secondary/50 border border-border/60 p-3.5 flex flex-col gap-2.5">
+        <div className="flex items-center justify-between">
+          <span className="text-xs font-bold tabular">
+            {nf(per100.kcal100)} {t("kcal")} / {t("per_100g")}
+          </span>
+          <button
+            type="button"
+            onClick={() => setShowValues((v) => !v)}
+            aria-expanded={showValues}
+            className="text-xs font-semibold text-primary min-h-[36px] px-1"
+          >
+            {showValues ? `− ${t("hide_values")}` : `+ ${t("edit_values")}`}
+          </button>
         </div>
+        {showValues && (
+          <div className="grid grid-cols-4 gap-2">
+            {(
+              [
+                ["kcal100", t("kcal"), 0, 900],
+                ["p", t("protein"), 1, 100],
+                ["c", t("carbs"), 1, 100],
+                ["f", t("fat"), 1, 100],
+              ] as const
+            ).map(([k, label, dec, max]) => (
+              <label key={k} className="flex flex-col gap-1">
+                <span className="text-xs font-bold text-center text-muted-foreground">{label}</span>
+                <NumInput
+                  value={per100[k]}
+                  onChange={(v) => setPer100((prev) => ({ ...prev, [k]: typeof v === "number" ? v : 0 }))}
+                  min={0}
+                  max={max}
+                  decimals={dec}
+                  ariaLabel={label}
+                  className="h-11 bg-background text-center font-bold border border-border"
+                />
+              </label>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* grams input — 16px+ font, 48px height (no mobile zoom, easy touch) */}

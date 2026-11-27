@@ -19,6 +19,8 @@ export async function PATCH(
     const supabase = await createClient();
 
     const updates: Record<string, any> = {};
+    if (typeof b.name === "string" && b.name.trim()) updates.name = b.name.trim().slice(0, 80);
+    if (["breakfast", "lunch", "dinner", "snack"].includes(b.mealType)) updates.meal_type = b.mealType;
     if (b.grams != null) updates.grams = clampNum(b.grams);
     if (b.kcal != null) updates.kcal = clampNum(b.kcal);
     if (b.proteinG != null) updates.protein_g = clampNum(b.proteinG);

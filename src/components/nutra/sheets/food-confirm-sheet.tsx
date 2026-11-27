@@ -1,10 +1,11 @@
 "use client";
 
 import React, { useMemo, useState, useRef } from "react";
-import { AlertTriangle, Check, Sparkles, Pencil, Camera, Wand2 } from "lucide-react";
+import { AlertTriangle, Check, Sparkles, Pencil, Camera, Wand2, Trash2 } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
-import { useAddFoodLog, useCreateFood, useUpdateFoodImage, localDayStr } from "@/lib/api";
-import { compressImage, makeThumbnail, photoTypeOk, IMAGE_ACCEPT } from "@/lib/image";
+import { useAddFoodLog, useCreateFood, useDeleteFood, useUpdateFood, useUpdateFoodImage, localDayStr } from "@/lib/api";
+import { ImageCropper } from "../image-cropper";
+import { compressImage, photoTypeOk, IMAGE_ACCEPT } from "@/lib/image";
 import { useAppStore } from "@/lib/store";
 import { MEAL_TYPES, type MealType, type PendingFood } from "@/lib/types";
 import { SheetShell } from "./sheet-shell";
@@ -64,7 +65,12 @@ function FoodForm({ food, onClose }: { food: PendingFood; onClose: () => void })
   const addLog = useAddFoodLog();
   const createFood = useCreateFood();
 
-  const editable = food.source === "scan" || food.source === "manual";
+  // every source is editable; for a saved product the edits are written back to it
+  const editable = true;
+  const isProduct = food.source === "myfoods" && !!food.id;
+  const updateFood = useUpdateFood();
+  const deleteFood = useDeleteFood();
+  const [confirmDelete, setConfirmDelete] = useState(false);
 
   const [name, setName] = useState(food.name ?? "");
   const [brand, setBrand] = useState(food.brand ?? "");
@@ -100,29 +106,49 @@ function FoodForm({ food, onClose }: { food: PendingFood; onClose: () => void })
   const isEstimate = !!food.mealItems?.length;
   const wholeG = Math.round(food.estimatedWeightG ?? 0);
 
-  /** pick a product photo: kept with the new food, or saved straight onto an existing one */
+  /** photo being positioned in the cropper (full image) */
+  const [cropSrc, setCropSrc] = useState<string | null>(null);
+  /** the full photo the thumbnail came from — re-cropping starts from it */
+  const [fullImage, setFullImage] = useState<string | null>(food.sourceImage ?? null);
+
+  /** tap on the photo: adjust the current photo, or pick one when there is none */
+  const onPhotoTap = () => {
+    const src = fullImage ?? imageUrl;
+    if (src) setCropSrc(src);
+    else photoInput.current?.click();
+  };
+
+  /** new file → straight into the cropper */
   const pickPhoto = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file || !photoTypeOk(file)) return;
     try {
-      const thumb = await makeThumbnail(await compressImage(file));
-      if (!thumb) return;
-      setImageUrl(thumb);
-      if (food.source === "myfoods" && food.id) {
+      const full = await compressImage(file);
+      setFullImage(full);
+      setCropSrc(full);
+    } catch {
+      toast.error(t("error_toast"));
+    }
+  };
+
+  /** cropped thumbnail: kept with the new food, or saved straight onto an existing one */
+  const applyCrop = (thumb: string) => {
+    setCropSrc(null);
+    setImageUrl(thumb);
+    {
+      if (isProduct) {
         updateImage.mutate(
-          { id: food.id, imageUrl: thumb },
+          { id: food.id!, imageUrl: thumb },
           {
             onSuccess: () => toast.success(t("photo_saved")),
             onError: () => toast.error(t("error_toast")),
           }
         );
       }
-    } catch {
-      toast.error(t("error_toast"));
     }
   };
-  const [advanced, setAdvanced] = useState(editable);
+  const [advanced, setAdvanced] = useState(!isProduct);
 
   const hasServing = !!food.servingSizeG && food.servingSizeG > 0;
   const effectiveGrams =
@@ -169,6 +195,28 @@ function FoodForm({ food, onClose }: { food: PendingFood; onClose: () => void })
     }
     try {
       let foodId = food.id ?? createdFoodIdRef.current ?? null;
+      // saved product edited → update it (name / brand / per-100g)
+      if (isProduct) {
+        const changed =
+          name.trim() !== (food.name ?? "") ||
+          (brand.trim() || null) !== (food.brand || null) ||
+          per100.kcal !== Math.round(food.kcal100 ?? 0) ||
+          per100.p !== (food.protein100 ?? 0) ||
+          per100.c !== (food.carbs100 ?? 0) ||
+          per100.f !== (food.fat100 ?? 0);
+        if (changed) {
+          await updateFood.mutateAsync({
+            id: food.id!,
+            name: name.trim(),
+            brand: brand.trim() || null,
+            kcal100: per100.kcal,
+            protein100: per100.p,
+            carbs100: per100.c,
+            fat100: per100.f,
+          });
+          toast.success(t("product_updated"));
+        }
+      }
       // save into My foods (scan / manual)
       if (food.source !== "myfoods" && saveToFoods && !foodId) {
         const created = await createFood.mutateAsync({
@@ -213,8 +261,32 @@ function FoodForm({ food, onClose }: { food: PendingFood; onClose: () => void })
     }
   };
 
+  const removeProduct = () => {
+    if (!isProduct) return;
+    if (!confirmDelete) {
+      setConfirmDelete(true);
+      return;
+    }
+    deleteFood.mutate(food.id!, {
+      onSuccess: () => {
+        toast.success(t("product_deleted"));
+        onClose();
+      },
+      onError: () => toast.error(t("error_toast")),
+    });
+  };
+
   return (
     <div className="flex flex-col">
+      {cropSrc && (
+        <ImageCropper
+          src={cropSrc}
+          onDone={applyCrop}
+          onCancel={() => setCropSrc(null)}
+          onPickOther={() => photoInput.current?.click()}
+        />
+      )}
+      <div className={cn("flex flex-col", cropSrc && "hidden")}>
       <div className="max-h-[62dvh] overflow-y-auto nutra-scroll flex flex-col gap-4 -mx-1.5 px-1.5 pt-0.5">
         {/* scan meta — confidence /100, colored by value */}
         {food.source === "scan" && (
@@ -261,7 +333,7 @@ function FoodForm({ food, onClose }: { food: PendingFood; onClose: () => void })
           <div className="flex items-center gap-3">
             <button
               type="button"
-              onClick={() => photoInput.current?.click()}
+              onClick={onPhotoTap}
               aria-label={imageUrl ? t("change_photo") : t("add_photo")}
               className="relative shrink-0 rounded-full active:scale-95 transition-transform"
             >
@@ -336,7 +408,7 @@ function FoodForm({ food, onClose }: { food: PendingFood; onClose: () => void })
                 onClick={() => setAdvanced((a) => !a)}
                 className="text-xs font-semibold text-primary hover:underline"
               >
-                {advanced ? "− إخفاء" : "+ تعديل القيم"}
+                {advanced ? `− ${t("hide_values")}` : `+ ${t("edit_values")}`}
               </button>
             </div>
 
@@ -595,7 +667,7 @@ function FoodForm({ food, onClose }: { food: PendingFood; onClose: () => void })
         </div>
 
         {/* save to my foods (scan/manual) */}
-        {editable && (
+        {editable && !isProduct && (
           <button
             onClick={() => setSaveToFoods((s) => !s)}
             role="switch"
@@ -624,13 +696,32 @@ function FoodForm({ food, onClose }: { food: PendingFood; onClose: () => void })
         )}
       </div>
 
+      {isProduct && (
+        <p className="mt-3 text-xs text-muted-foreground text-center">{t("product_edit_note")}</p>
+      )}
       <button
         onClick={submit}
-        disabled={addLog.isPending || createFood.isPending}
+        disabled={addLog.isPending || createFood.isPending || updateFood.isPending}
         className="w-full h-14 mt-4 rounded-full bg-primary text-primary-foreground font-bold text-sm active:scale-[0.97] transition-transform disabled:opacity-60 shadow-lg shadow-primary/25"
       >
         {t("add_to_log")}
       </button>
+      {isProduct && (
+        <button
+          type="button"
+          onClick={removeProduct}
+          onBlur={() => setConfirmDelete(false)}
+          disabled={deleteFood.isPending}
+          className={cn(
+            "mt-2 w-full h-11 rounded-full text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors",
+            confirmDelete ? "bg-negative text-white" : "text-negative hover:bg-negative/10"
+          )}
+        >
+          <Trash2 className="size-4" />
+          {confirmDelete ? t("delete_product_confirm") : t("delete_product")}
+        </button>
+      )}
+      </div>
     </div>
   );
 }
