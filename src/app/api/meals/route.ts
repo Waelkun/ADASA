@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { createClient, getAuthUser } from "@/lib/supabase/server";
-import { jsonError } from "@/lib/server";
+import { clampNum, clampNumOrNull, jsonError } from "@/lib/server";
 import { mapSavedMealFromDb } from "@/lib/mappers";
 
 /**
@@ -37,14 +37,8 @@ export async function POST(req: NextRequest) {
     if (!Array.isArray(b?.items) || b.items.length === 0 || b.items.length > 50) {
       return jsonError("items required (1-50)", 400);
     }
-    const num = (v: unknown) => {
-      const n = Number(v);
-      return Number.isFinite(n) && n >= 0 ? n : 0;
-    };
-    const numOrNull = (v: unknown) => {
-      const n = Number(v);
-      return Number.isFinite(n) && n >= 0 ? n : null;
-    };
+    const num = (v: unknown) => clampNum(v);
+    const numOrNull = (v: unknown) => clampNumOrNull(v);
     const imgOk = (v: unknown): v is string =>
       typeof v === "string" && v.startsWith("data:image/") && v.length < 400_000;
     const str = (v: unknown, max: number) => (typeof v === "string" ? v.slice(0, max) : "");

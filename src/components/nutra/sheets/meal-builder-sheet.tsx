@@ -85,7 +85,7 @@ export function MealBuilderSheet() {
 
   // meal: explicit draft choice > meal passed by the caller (+ button) > smart by hour
   const meal: MealType = draft?.meal ?? sheetMeal ?? defaultMealByHour();
-  const items = draft?.items ?? [];
+  const items = useMemo(() => draft?.items ?? [], [draft?.items]);
 
   // full catalogue (most-used first) fetched once; filtered client-side for instant search
   const { data: foods, isLoading } = useFoods("", false, "usage");

@@ -46,7 +46,7 @@ export async function POST(req: NextRequest) {
           user_id: user.id,
           date: b.date,
           weight_kg: w,
-          note: b.note ?? null,
+          note: typeof b.note === "string" && b.note.trim() ? b.note.trim().slice(0, 200) : null,
         },
         { onConflict: "user_id,date" }
       )

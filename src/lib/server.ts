@@ -15,6 +15,22 @@ export function todayStr() {
   return `${y}-${m}-${day}`;
 }
 
+/** NUMERIC(6,2) columns top out at 9999.99 — anything larger is a typo or abuse */
+export const MAX_NUM = 9999;
+
+/** finite, >= 0 and capped number, or the fallback */
+export function clampNum(v: unknown, fallback = 0, max = MAX_NUM): number {
+  const n = Number(v);
+  return Number.isFinite(n) && n >= 0 ? Math.min(n, max) : fallback;
+}
+
+/** like clampNum but null when missing/invalid */
+export function clampNumOrNull(v: unknown, max = MAX_NUM): number | null {
+  if (v == null || v === "") return null;
+  const n = Number(v);
+  return Number.isFinite(n) && n >= 0 ? Math.min(n, max) : null;
+}
+
 export function jsonError(message: string, status = 400) {
   return Response.json({ error: message }, { status });
 }
@@ -48,10 +64,18 @@ export async function getUserProfile(supabase: any, userId: string): Promise<Pro
 
 /** streak of consecutive logged days ending today (or yesterday) */
 export async function calcStreak(supabase: any, userId: string, dayDate: string): Promise<number> {
+  // the loop below never looks further back than 366 days — don't fetch more
+  const from = new Date(dayDate + "T00:00:00");
+  from.setDate(from.getDate() - 366);
+  const fromStr = `${from.getFullYear()}-${String(from.getMonth() + 1).padStart(2, "0")}-${String(
+    from.getDate()
+  ).padStart(2, "0")}`;
   const { data } = await supabase
     .from("food_logs")
     .select("day_date")
-    .eq("user_id", userId);
+    .eq("user_id", userId)
+    .gte("day_date", fromStr)
+    .lte("day_date", dayDate);
 
   if (!data || data.length === 0) return 0;
 

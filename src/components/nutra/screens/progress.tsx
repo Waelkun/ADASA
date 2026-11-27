@@ -41,7 +41,7 @@ export function ProgressScreen() {
   const { data, isLoading } = useProgress();
   const imperial = data?.profile?.units === "imperial";
 
-  const weights = data?.weights ?? [];
+  const weights = useMemo(() => data?.weights ?? [], [data?.weights]);
 
   // weight series for range + 7d moving average
   const { series, latest, rangeDelta, minW, maxW, weeklyAvg, firstEver, totalChange } =

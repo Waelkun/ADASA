@@ -21,19 +21,21 @@ export function CountUp({
 }: CountUpProps) {
   const { nf } = useI18n();
   const [value, setValue] = useState(from);
-  const prevToRef = useRef(from);
+  /** value currently on screen — an interrupted animation resumes from here */
+  const shownRef = useRef(from);
 
   useEffect(() => {
-    // Check prefers-reduced-motion
-    if (typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      setValue(to);
-      prevToRef.current = to;
-      return;
-    }
-
-    const startValue = prevToRef.current;
+    const startValue = shownRef.current;
     const diff = to - startValue;
     if (diff === 0) return;
+
+    const show = (v: number) => {
+      shownRef.current = v;
+      setValue(v);
+    };
+    const reduceMotion =
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
     let startTime: number | null = null;
     let animId: number;
@@ -41,18 +43,15 @@ export function CountUp({
     const easeOutCubic = (x: number): number => 1 - Math.pow(1 - x, 3);
 
     const step = (timestamp: number) => {
+      if (reduceMotion) {
+        show(to);
+        return;
+      }
       if (!startTime) startTime = timestamp;
       const progress = Math.min((timestamp - startTime) / duration, 1);
-      const easedProgress = easeOutCubic(progress);
-      const current = startValue + diff * easedProgress;
-
-      setValue(decimals === 0 ? Math.round(current) : Number(current.toFixed(decimals)));
-
-      if (progress < 1) {
-        animId = requestAnimationFrame(step);
-      } else {
-        prevToRef.current = to;
-      }
+      const current = startValue + diff * easeOutCubic(progress);
+      show(progress < 1 ? (decimals === 0 ? Math.round(current) : Number(current.toFixed(decimals))) : to);
+      if (progress < 1) animId = requestAnimationFrame(step);
     };
 
     animId = requestAnimationFrame(step);

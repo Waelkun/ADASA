@@ -14,13 +14,18 @@ export async function DELETE(
   const { id } = await params;
   const supabase = await createClient();
 
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from("workouts")
     .delete()
     .eq("id", id)
-    .eq("user_id", user.id);
+    .eq("user_id", user.id)
+    .select("id");
 
   if (error) {
+    console.error("workouts DELETE error:", error);
+    return jsonError("Failed to delete", 500);
+  }
+  if (!data?.length) {
     return jsonError("not found", 404);
   }
 
@@ -42,20 +47,24 @@ export async function PATCH(
     const updates: Record<string, any> = {};
 
     if (Array.isArray(b.muscleGroups) && b.muscleGroups.length) {
-      updates.muscle_groups = b.muscleGroups.filter((g: unknown) =>
+      const groups = b.muscleGroups.filter((g: unknown) =>
         ["chest", "back", "arms", "legs", "abs", "shoulders", "cardio", "other"].includes(
           g as string
         )
       );
+      if (!groups.length) return jsonError("no valid muscle groups", 400);
+      updates.muscle_groups = groups;
     }
     if (b.durationMin != null) {
       const d = Number(b.durationMin);
-      updates.duration_min = Number.isFinite(d) && d > 0 ? Math.round(d) : null;
+      updates.duration_min = Number.isFinite(d) && d > 0 && d < 600 ? Math.round(d) : null;
     }
     if (b.note !== undefined) {
       updates.note =
         typeof b.note === "string" && b.note.trim() ? b.note.trim().slice(0, 200) : null;
     }
+
+    if (!Object.keys(updates).length) return jsonError("nothing to update", 400);
 
     const supabase = await createClient();
     const { data, error } = await supabase
@@ -72,6 +81,6 @@ export async function PATCH(
 
     return Response.json(mapWorkoutFromDb(data));
   } catch {
-    return jsonError("not found", 404);
+    return jsonError("invalid payload", 400);
   }
 }

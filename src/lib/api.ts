@@ -263,9 +263,10 @@ export interface WorkoutsPayload {
 }
 
 export function useWorkouts(month: string) {
+  const today = localDayStr();
   return useQuery<WorkoutsPayload>({
-    queryKey: ["workouts", month],
-    queryFn: () => jget<WorkoutsPayload>(`/api/workouts?month=${month}`),
+    queryKey: ["workouts", month, today],
+    queryFn: () => jget<WorkoutsPayload>(`/api/workouts?month=${month}&date=${today}`),
   });
 }
 
@@ -320,9 +321,10 @@ export interface ProgressPayload {
 }
 
 export function useProgress() {
+  const today = localDayStr();
   return useQuery<ProgressPayload>({
-    queryKey: ["progress"],
-    queryFn: () => jget<ProgressPayload>("/api/progress"),
+    queryKey: ["progress", today],
+    queryFn: () => jget<ProgressPayload>(`/api/progress?date=${today}`),
   });
 }
 
@@ -357,7 +359,7 @@ export function useDeleteMeal() {
 export function useScan() {
   return useMutation({
     mutationFn: (body: { labelImage?: string; frontImage?: string; note?: string }) =>
-      jsend<ScanResult>("/api/scan", "POST", body),
+      jsend<ScanResult>("/api/scan", "POST", { ...body, dayDate: localDayStr() }),
   });
 }
 

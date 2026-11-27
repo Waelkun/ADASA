@@ -1,9 +1,8 @@
 import { NextRequest } from "next/server";
 import { z } from "zod";
-import fs from "node:fs";
-import path from "node:path";
 import { createClient } from "@/lib/supabase/server";
 import { kcalSanityOk } from "@/lib/nutrition";
+import { extractJson, fixNutrientsKcal } from "@/lib/scan-parse";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -46,57 +45,6 @@ function parseDataUrl(dataUrl: string): { mimeType: string; data: string } | nul
   const match = dataUrl.match(/^data:(image\/[a-zA-Z0-9+.-]+);base64,(.+)$/);
   if (!match) return null;
   return { mimeType: match[1], data: match[2] };
-}
-
-/** strip markdown code fences and extract outermost JSON object with robust sanitization */
-function extractJson(text: string): string | null {
-  let t = text.trim();
-  // Strip reasoning/think tags if present
-  t = t.replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
-  const fence = t.match(/```(?:json)?\s*([\s\S]*?)```/);
-  if (fence) t = fence[1].trim();
-  const start = t.indexOf("{");
-  const end = t.lastIndexOf("}");
-  if (start === -1 || end === -1 || end <= start) return null;
-  let jsonStr = t.slice(start, end + 1);
-
-  // Robust Sanitization:
-  // 1. If model outputs fractions like "kcal": 1056/250, take the second number (kcal)
-  jsonStr = jsonStr.replace(/:\s*(\d+(?:\.\d+)?)\s*\/\s*(\d+(?:\.\d+)?)/g, ": $2");
-  // 2. Fix European decimals like 4,0 -> 4.0
-  jsonStr = jsonStr.replace(/:\s*(\d+),(\d+)/g, ": $1.$2");
-  // 3. Remove trailing commas before closing braces/brackets
-  jsonStr = jsonStr.replace(/,(\s*[}\]])/g, "$1");
-
-  return jsonStr;
-}
-
-/** Fix common kcal issues (e.g. model returned kJ instead of kcal, or kcal missing) */
-function fixNutrientsKcal(nutrients: {
-  kcal: number | null;
-  protein_g: number | null;
-  carbs_g: number | null;
-  fat_g: number | null;
-  [key: string]: any;
-} | null | undefined) {
-  if (!nutrients) return;
-  const p = nutrients.protein_g ?? 0;
-  const c = nutrients.carbs_g ?? 0;
-  const f = nutrients.fat_g ?? 0;
-  const derived = 4 * p + 4 * c + 9 * f;
-
-  if (nutrients.kcal != null && derived > 15) {
-    // If kcal is approximately derived * 4.184 (meaning the model read kJ instead of kcal)
-    const ratio = nutrients.kcal / derived;
-    if (ratio >= 3.2 && ratio <= 5.2) {
-      console.log(`[Nutrition Auto-Correction] Detected kJ (${nutrients.kcal} kJ) instead of kcal. Converting to ${Math.round(nutrients.kcal / 4.184)} kcal.`);
-      nutrients.kcal = Math.round(nutrients.kcal / 4.184);
-    }
-  } else if ((nutrients.kcal == null || nutrients.kcal === 0) && derived > 15) {
-    // If kcal is missing or zero but macros are present, derive it
-    console.log(`[Nutrition Auto-Correction] Deriving missing kcal from macros: ${Math.round(derived)} kcal.`);
-    nutrients.kcal = Math.round(derived);
-  }
 }
 
 const SYSTEM_PROMPT = `You are an expert clinical nutrition AI and computer vision analyst. Analyze the provided food image(s):
@@ -152,29 +100,14 @@ CRITICAL: Return ONLY a raw JSON object (all numbers must be pure numeric floats
 
 /* ---------- Gemini Vision Provider (Primary) ---------- */
 
-/**
- * Resolve the Gemini API key:
- * Prioritizes GOOGLE_GEMINI_API_KEY, then reads .env.local directly to bypass
- * any conflicting Windows system/user environment variables named GEMINI_API_KEY.
- */
+/** GOOGLE_GEMINI_API_KEY wins over GEMINI_API_KEY (a stale system-wide
+ * GEMINI_API_KEY on the dev machine would otherwise shadow .env.local). */
 function getGeminiApiKey(): string | null {
-  const googleKey = process.env.GOOGLE_GEMINI_API_KEY?.trim();
-  if (googleKey) return googleKey;
-
-  try {
-    const envPath = path.join(process.cwd(), ".env.local");
-    if (fs.existsSync(envPath)) {
-      const content = fs.readFileSync(envPath, "utf8");
-      const match = content.match(/^(?:GOOGLE_GEMINI_API_KEY|GEMINI_API_KEY)\s*=\s*["']?([^"'\r\n]+)["']?/m);
-      if (match && match[1]?.trim()) {
-        return match[1].trim();
-      }
-    }
-  } catch {
-    // ignore
-  }
-
-  return process.env.GEMINI_API_KEY?.trim() || null;
+  return (
+    process.env.GOOGLE_GEMINI_API_KEY?.trim() ||
+    process.env.GEMINI_API_KEY?.trim() ||
+    null
+  );
 }
 
 async function callGeminiVision(
@@ -216,7 +149,8 @@ async function callGeminiVision(
     }
   }
 
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  // key goes in the header only — query strings end up in proxy/access logs
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelName)}:generateContent`;
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 30_000);
 
@@ -368,6 +302,47 @@ async function callNvidiaVision(
   return rawContent;
 }
 
+/* ---------- daily quota ---------- */
+
+const DAY_MS = 86_400_000;
+
+function resolveQuotaDay(clientDay: unknown): string {
+  const utc = new Date().toISOString().slice(0, 10);
+  if (typeof clientDay !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(clientDay)) return utc;
+  const diff = Math.abs(Date.parse(clientDay + "T00:00:00Z") - Date.parse(utc + "T00:00:00Z"));
+  return Number.isFinite(diff) && diff <= DAY_MS ? clientDay : utc;
+}
+
+/** true when a scan slot was taken. Uses the atomic `reserve_scan` RPC
+ * (supabase/migrations/20261127_scan_usage_rpc.sql). The slot is not refunded
+ * on provider failure: any user-callable refund would let users reset their quota. */
+async function reserveScan(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  userId: string,
+  day: string,
+  limit: number
+): Promise<boolean> {
+  const { data, error } = await supabase.rpc("reserve_scan", { p_day: day, p_limit: limit });
+  if (!error) return data === true;
+
+  // RPC not deployed yet → legacy read-then-write path so scanning keeps working
+  console.warn("[Scan] reserve_scan RPC unavailable, using legacy counter:", error.message);
+  const { data: row } = await supabase
+    .from("scan_usage")
+    .select("id, count")
+    .eq("user_id", userId)
+    .eq("day_date", day)
+    .maybeSingle();
+  const count = row?.count ?? 0;
+  if (count >= limit) return false;
+  if (row) {
+    await supabase.from("scan_usage").update({ count: count + 1 }).eq("id", row.id);
+  } else {
+    await supabase.from("scan_usage").insert({ user_id: userId, day_date: day, count: 1 });
+  }
+  return true;
+}
+
 /* ---------- POST /api/scan ---------- */
 
 export async function POST(req: NextRequest) {
@@ -386,42 +361,16 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // 2. Check and enforce daily scan limit via public.scan_usage
-    const today = new Date().toISOString().split("T")[0]; // YYYY-MM-DD
-    const limit = Number(process.env.SCAN_DAILY_LIMIT) || 30;
-
-    const { data: usageRow, error: usageSelectError } = await supabase
-      .from("scan_usage")
-      .select("id, count")
-      .eq("user_id", user.id)
-      .eq("day_date", today)
-      .maybeSingle();
-
-    if (usageSelectError) {
-      console.warn("Scan usage select warning:", usageSelectError.message);
-    }
-
-    const currentCount = usageRow?.count ?? 0;
-    if (currentCount >= limit) {
-      return Response.json(
-        {
-          error: "daily_limit_exceeded",
-          message: `لقد وصلت إلى الحد الأقصى للمسح اليومي (${limit} عملية مسح اليوم). يمكنك المتابعة غداً.`,
-        },
-        { status: 429 }
-      );
-    }
-
-    // 3. Validate input payload
+    // 2. Validate input payload (before touching the daily quota)
     const body = await req.json().catch(() => ({}));
-    const labelImage: string | null = body?.labelImage ?? null;
-    const frontImage: string | null = body?.frontImage ?? null;
+    const labelImage: unknown = body?.labelImage ?? null;
+    const frontRaw: unknown = body?.frontImage ?? null;
     const note: string | null =
       typeof body?.note === "string" && body.note.trim()
         ? body.note.trim().slice(0, 500)
         : null;
 
-    if (!isValidImageDataUrl(labelImage)) {
+    if (!isValidImageDataUrl(labelImage) || (frontRaw != null && !isValidImageDataUrl(frontRaw))) {
       return Response.json(
         {
           error: "bad_image",
@@ -430,14 +379,32 @@ export async function POST(req: NextRequest) {
         { status: 400 }
       );
     }
+    const frontImage: string | null = isValidImageDataUrl(frontRaw) ? frontRaw : null;
 
-    if (labelImage.length > MAX_IMAGE_CHARS) {
+    if (labelImage.length > MAX_IMAGE_CHARS || (frontImage?.length ?? 0) > MAX_IMAGE_CHARS) {
       return Response.json(
         {
           error: "payload_too_large",
           message: "حجم الصورة كبير جداً. يرجى تقليل حجم الصورة وإعادة المحاولة.",
         },
         { status: 413 }
+      );
+    }
+
+    // 3. Reserve one scan from today's quota — atomically, server-side.
+    // The client's local day is accepted only within ±1 day of UTC so the
+    // quota can't be dodged by sending arbitrary dates.
+    const today = resolveQuotaDay(body?.dayDate);
+    const limit = Number(process.env.SCAN_DAILY_LIMIT) || 30;
+
+    const reserved = await reserveScan(supabase, user.id, today, limit);
+    if (!reserved) {
+      return Response.json(
+        {
+          error: "daily_limit_exceeded",
+          message: `لقد وصلت إلى الحد الأقصى للمسح اليومي (${limit} عملية مسح اليوم). يمكنك المتابعة غداً.`,
+        },
+        { status: 429 }
       );
     }
 
@@ -477,11 +444,11 @@ export async function POST(req: NextRequest) {
     }
 
     if (!rawContent) {
+      console.error("[Scan] all vision providers failed:", lastError?.message || lastError);
       return Response.json(
         {
           error: "vision_failed",
           message: "تعذر استجابة خدمة الذكاء الاصطناعي لتحليل الصورة. يرجى المحاولة مجدداً.",
-          details: lastError?.message,
         },
         { status: 502 }
       );
@@ -564,25 +531,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // 8. Increment daily scan usage in Supabase
-    try {
-      if (!usageRow) {
-        await supabase.from("scan_usage").insert({
-          user_id: user.id,
-          day_date: today,
-          count: 1,
-        });
-      } else {
-        await supabase
-          .from("scan_usage")
-          .update({ count: currentCount + 1 })
-          .eq("id", usageRow.id);
-      }
-    } catch (dbErr) {
-      console.warn("Failed to update scan_usage counter:", dbErr);
-    }
-
-    // 9. Return validated ScanResult
+    // 8. Return validated ScanResult
     return Response.json({
       product_name: result.product_name || "صنف غذائي",
       brand: result.brand,

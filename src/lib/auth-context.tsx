@@ -18,6 +18,10 @@ interface AuthContextValue {
   signInWithGoogle: () => Promise<{ error: AuthError | Error | null }>;
   signOut: () => Promise<void>;
   resetPassword: (email: string) => Promise<{ error: AuthError | Error | null }>;
+  updatePassword: (password: string) => Promise<{ error: AuthError | Error | null }>;
+  /** true after Supabase reports a PASSWORD_RECOVERY sign-in */
+  recovering: boolean;
+  clearRecovering: () => void;
 }
 
 const AuthContext = createContext<AuthContextValue>({
@@ -30,6 +34,9 @@ const AuthContext = createContext<AuthContextValue>({
   signInWithGoogle: async () => ({ error: null }),
   signOut: async () => {},
   resetPassword: async () => ({ error: null }),
+  updatePassword: async () => ({ error: null }),
+  recovering: false,
+  clearRecovering: () => {},
 });
 
 let warnedMissingConfig = false;
@@ -39,6 +46,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(() => isSupabaseConfigured());
+  const [recovering, setRecovering] = useState(false);
 
   useEffect(() => {
     if (!configured) {
@@ -87,8 +95,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     // 2. React to auth events (login, logout, refresh, OAuth)
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, session) => {
+    } = supabase.auth.onAuthStateChange((event, session) => {
       if (!mounted) return;
+      if (event === "PASSWORD_RECOVERY") setRecovering(true);
       setSession(session);
       setUser(session?.user ?? null);
       setLoading(false);
@@ -169,7 +178,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
     try {
       const supabase = createClient();
-      await supabase.auth.signOut();
+      // "local" clears this device's session even when the network call fails
+      await supabase.auth.signOut({ scope: "local" });
     } catch (e) {
       console.error("SignOut error:", e);
     }
@@ -183,10 +193,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
     try {
       const supabase = createClient();
-      const origin = typeof window !== "undefined" ? window.location.origin : undefined;
+      const origin = typeof window !== "undefined" ? window.location.origin : "";
+      // the callback exchanges the code server-side, then lands on /?recovery=1
+      // where the app asks for the new password
       const { error } = await supabase.auth.resetPasswordForEmail(email, {
-        redirectTo: origin,
+        redirectTo: `${origin}/auth/callback?next=${encodeURIComponent("/?recovery=1")}`,
       });
+      return { error };
+    } catch (err: any) {
+      return { error: err };
+    }
+  };
+
+  const updatePassword = async (password: string) => {
+    if (!isSupabaseConfigured()) {
+      return { error: missingEnvError() };
+    }
+    try {
+      const supabase = createClient();
+      const { error } = await supabase.auth.updateUser({ password });
+      if (!error) setRecovering(false);
       return { error };
     } catch (err: any) {
       return { error: err };
@@ -205,6 +231,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         signInWithGoogle,
         signOut,
         resetPassword,
+        updatePassword,
+        recovering,
+        clearRecovering: () => setRecovering(false),
       }}
     >
       {children}

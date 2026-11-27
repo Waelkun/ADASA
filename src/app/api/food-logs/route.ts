@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { createClient, getAuthUser } from "@/lib/supabase/server";
-import { isDayStr, todayStr, jsonError } from "@/lib/server";
+import { clampNum, clampNumOrNull, isDayStr, todayStr, jsonError } from "@/lib/server";
 import { mapFoodLogFromDb } from "@/lib/mappers";
 
 /** GET /api/food-logs?date=YYYY-MM-DD */
@@ -34,18 +34,11 @@ export async function POST(req: NextRequest) {
 
   try {
     const b = await req.json();
-    const num = (v: unknown) => {
-      const n = Number(v);
-      return Number.isFinite(n) ? n : 0;
-    };
-    const numOrNull = (v: unknown) => {
-      const n = Number(v);
-      return Number.isFinite(n) && n >= 0 ? n : null;
-    };
     const imgOk = (v: unknown): v is string =>
       typeof v === "string" && v.startsWith("data:image/") && v.length < 400_000;
 
-    if (!b?.name || !b?.dayDate || !isDayStr(b.dayDate)) {
+    const name = typeof b?.name === "string" ? b.name.trim() : "";
+    if (!name || !isDayStr(b?.dayDate)) {
       return jsonError("name and dayDate required", 400);
     }
 
@@ -58,20 +51,23 @@ export async function POST(req: NextRequest) {
     const insertData = {
       user_id: user.id,
       food_id: typeof b.foodId === "string" && b.foodId ? b.foodId : null,
-      name: String(b.name).slice(0, 80),
-      logged_at: b.loggedAt ? new Date(b.loggedAt).toISOString() : new Date().toISOString(),
+      name: name.slice(0, 80),
+      logged_at:
+        b.loggedAt && Number.isFinite(Date.parse(b.loggedAt))
+          ? new Date(b.loggedAt).toISOString()
+          : new Date().toISOString(),
       day_date: b.dayDate,
       meal_type: meal,
-      grams: Math.max(0, num(b.grams)),
-      kcal: Math.max(0, num(b.kcal)),
-      protein_g: Math.max(0, num(b.proteinG)),
-      carbs_g: Math.max(0, num(b.carbsG)),
-      fat_g: Math.max(0, num(b.fatG)),
+      grams: clampNum(b.grams),
+      kcal: clampNum(b.kcal),
+      protein_g: clampNum(b.proteinG),
+      carbs_g: clampNum(b.carbsG),
+      fat_g: clampNum(b.fatG),
       source: ["scan", "manual", "myfoods"].includes(b.source) ? b.source : "manual",
-      kcal100: numOrNull(b.kcal100),
-      protein100: numOrNull(b.protein100),
-      carbs100: numOrNull(b.carbs100),
-      fat100: numOrNull(b.fat100),
+      kcal100: clampNumOrNull(b.kcal100),
+      protein100: clampNumOrNull(b.protein100),
+      carbs100: clampNumOrNull(b.carbs100),
+      fat100: clampNumOrNull(b.fat100),
       image_url: imgOk(b.imageUrl) ? b.imageUrl : null,
     };
 

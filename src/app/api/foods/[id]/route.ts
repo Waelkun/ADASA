@@ -22,6 +22,8 @@ export async function PATCH(
       updates.is_favorite = body.isFavorite;
     }
 
+    if (!Object.keys(updates).length) return jsonError("nothing to update", 400);
+
     const { data, error } = await supabase
       .from("foods")
       .update(updates)
@@ -51,13 +53,18 @@ export async function DELETE(
   const { id } = await params;
   const supabase = await createClient();
 
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from("foods")
     .delete()
     .eq("id", id)
-    .eq("user_id", user.id);
+    .eq("user_id", user.id)
+    .select("id");
 
   if (error) {
+    console.error("foods DELETE error:", error);
+    return jsonError("Failed to delete", 500);
+  }
+  if (!data?.length) {
     return jsonError("not found", 404);
   }
 

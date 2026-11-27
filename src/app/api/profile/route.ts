@@ -7,9 +7,14 @@ export async function GET() {
   const user = await getAuthUser();
   if (!user) return jsonError("Unauthorized", 401);
 
-  const supabase = await createClient();
-  const profile = await getUserProfile(supabase, user.id);
-  return Response.json(profile);
+  try {
+    const supabase = await createClient();
+    const profile = await getUserProfile(supabase, user.id);
+    return Response.json(profile);
+  } catch (e) {
+    console.error("profile GET error:", e);
+    return jsonError("Failed to load profile", 500);
+  }
 }
 
 export async function PUT(req: NextRequest) {

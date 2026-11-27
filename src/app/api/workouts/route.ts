@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { createClient, getAuthUser } from "@/lib/supabase/server";
-import { todayStr, jsonError } from "@/lib/server";
+import { isDayStr, todayStr, jsonError } from "@/lib/server";
 import { mapWorkoutFromDb } from "@/lib/mappers";
 
 /** GET /api/workouts?month=YYYY-MM — workouts in a month (+ stats) */
@@ -30,17 +30,21 @@ export async function GET(req: NextRequest) {
       .gte("date", start)
       .lte("date", end)
       .order("date", { ascending: true }),
+    // stats only need these two columns across all history
     supabase
       .from("workouts")
-      .select("*")
+      .select("date, muscle_groups")
       .eq("user_id", user.id)
       .order("date", { ascending: false }),
   ]);
 
   const workouts = (monthRes.data || []).map(mapWorkoutFromDb);
-  const all = (allRes.data || []).map(mapWorkoutFromDb);
+  const all = (allRes.data || []).map((r) => mapWorkoutFromDb({ id: "", ...r }));
 
-  const today = todayStr();
+  // client sends its local day — the server clock is UTC on Vercel
+  const qd = req.nextUrl.searchParams.get("date");
+  const today = isDayStr(qd) ? qd : todayStr();
+  const todayMs = new Date(today + "T00:00:00").getTime();
   const weekStart = new Date(today + "T00:00:00");
   weekStart.setDate(weekStart.getDate() - 6);
   const weekStartStr = `${weekStart.getFullYear()}-${String(
@@ -60,7 +64,7 @@ export async function GET(req: NextRequest) {
         if (gap <= 3) streak++;
         else break;
       } else {
-        const gapFromToday = (Date.now() - cur.getTime()) / 86400000;
+        const gapFromToday = (todayMs - cur.getTime()) / 86400000;
         if (gapFromToday <= 3) streak++;
         else break;
       }

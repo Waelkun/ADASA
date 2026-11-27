@@ -13,13 +13,18 @@ export async function DELETE(
   const { id } = await params;
   const supabase = await createClient();
 
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from("water_logs")
     .delete()
     .eq("id", id)
-    .eq("user_id", user.id);
+    .eq("user_id", user.id)
+    .select("id");
 
   if (error) {
+    console.error("water_logs DELETE error:", error);
+    return jsonError("Failed to delete", 500);
+  }
+  if (!data?.length) {
     return jsonError("not found", 404);
   }
 

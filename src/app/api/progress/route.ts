@@ -1,5 +1,6 @@
 import { createClient, getAuthUser } from "@/lib/supabase/server";
-import { getUserProfile, todayStr, calcStreak, jsonError } from "@/lib/server";
+import { NextRequest } from "next/server";
+import { getUserProfile, isDayStr, todayStr, calcStreak, jsonError } from "@/lib/server";
 import { mapWeightFromDb } from "@/lib/mappers";
 
 const DAY = 86400000;
@@ -9,11 +10,13 @@ const dayString = (dt: Date) =>
   ).padStart(2, "0")}`;
 
 /** GET /api/progress — weight series, daily kcal (8w), macro & water averages, streak */
-export async function GET() {
+export async function GET(req: NextRequest) {
   const user = await getAuthUser();
   if (!user) return jsonError("Unauthorized", 401);
 
-  const today = todayStr();
+  // client sends its local day — the server clock is UTC on Vercel
+  const q = req.nextUrl.searchParams.get("date");
+  const today = isDayStr(q) ? q : todayStr();
   const todayDt = new Date(today + "T00:00:00");
   const from56 = dayString(new Date(todayDt.getTime() - 55 * DAY));
   const from30 = dayString(new Date(todayDt.getTime() - 29 * DAY));

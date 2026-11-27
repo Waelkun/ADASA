@@ -67,6 +67,8 @@ function FoodForm({ food, onClose }: { food: PendingFood; onClose: () => void })
   const [brand, setBrand] = useState(food.brand ?? "");
   const [nameError, setNameError] = useState<string | null>(null);
   const nameInputRef = useRef<HTMLInputElement>(null);
+  /** food already saved by an earlier attempt whose log insert failed — reuse it on retry */
+  const createdFoodIdRef = useRef<string | null>(null);
   const [per100, setPer100] = useState({
     kcal: Math.round(food.kcal100 ?? 0),
     p: food.protein100 ?? 0,
@@ -135,9 +137,9 @@ function FoodForm({ food, onClose }: { food: PendingFood; onClose: () => void })
       loggedAt = new Date(y, m - 1, d, now.getHours(), now.getMinutes(), now.getSeconds()).toISOString();
     }
     try {
-      let foodId = food.id ?? null;
+      let foodId = food.id ?? createdFoodIdRef.current ?? null;
       // save into My foods (scan / manual)
-      if (food.source !== "myfoods" && saveToFoods) {
+      if (food.source !== "myfoods" && saveToFoods && !foodId) {
         const created = await createFood.mutateAsync({
           name: name.trim(),
           brand: brand.trim() || null,
@@ -153,6 +155,7 @@ function FoodForm({ food, onClose }: { food: PendingFood; onClose: () => void })
           imageUrl: food.imageUrl ?? null,
         });
         foodId = created.id;
+        createdFoodIdRef.current = created.id;
       }
       await addLog.mutateAsync({
         name: name.trim(),

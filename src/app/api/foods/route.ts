@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { createClient, getAuthUser } from "@/lib/supabase/server";
-import { jsonError } from "@/lib/server";
+import { clampNum, clampNumOrNull, jsonError } from "@/lib/server";
+import { sanitizeSearchTerm } from "@/lib/scan-parse";
 import { mapFoodFromDb } from "@/lib/mappers";
 
 /** GET /api/foods?q=&fav=1&sort=usage — search my foods */
@@ -63,8 +64,10 @@ export async function GET(req: NextRequest) {
     query = query.eq("is_favorite", true);
   }
 
-  if (q) {
-    query = query.or(`name.ilike.%${q}%,brand.ilike.%${q}%`);
+  // raw commas/parens would break (or extend) the PostgREST filter
+  const term = sanitizeSearchTerm(q);
+  if (term) {
+    query = query.or(`name.ilike.%${term}%,brand.ilike.%${term}%`);
   }
 
   const { data, error } = await query
@@ -87,10 +90,6 @@ export async function POST(req: NextRequest) {
 
   try {
     const b = await req.json();
-    const num = (v: unknown, d = 0) => {
-      const n = Number(v);
-      return Number.isFinite(n) && n >= 0 ? n : d;
-    };
 
     const imgOk = (v: unknown): v is string =>
       typeof v === "string" && v.startsWith("data:image/") && v.length < 400_000;
@@ -108,15 +107,15 @@ export async function POST(req: NextRequest) {
         typeof b.brand === "string" && b.brand.trim()
           ? b.brand.trim().slice(0, 60)
           : null,
-      serving_size_g: b.servingSizeG != null ? num(b.servingSizeG) : null,
-      kcal100: num(b.kcal100),
-      protein100: num(b.protein100),
-      carbs100: num(b.carbs100),
-      sugar100: b.sugar100 != null ? num(b.sugar100) : null,
-      fat100: num(b.fat100),
-      sat_fat100: b.satFat100 != null ? num(b.satFat100) : null,
-      fiber100: b.fiber100 != null ? num(b.fiber100) : null,
-      salt100: b.salt100 != null ? num(b.salt100) : null,
+      serving_size_g: clampNumOrNull(b.servingSizeG),
+      kcal100: clampNum(b.kcal100),
+      protein100: clampNum(b.protein100),
+      carbs100: clampNum(b.carbs100),
+      sugar100: clampNumOrNull(b.sugar100),
+      fat100: clampNum(b.fat100),
+      sat_fat100: clampNumOrNull(b.satFat100),
+      fiber100: clampNumOrNull(b.fiber100),
+      salt100: clampNumOrNull(b.salt100),
       image_url: imgOk(b.imageUrl) ? b.imageUrl : null,
       is_favorite: Boolean(b.isFavorite),
     };

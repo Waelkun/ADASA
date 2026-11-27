@@ -23,6 +23,7 @@ import { FoodConfirmSheet } from "@/components/nutra/sheets/food-confirm-sheet";
 import { MealBuilderSheet } from "@/components/nutra/sheets/meal-builder-sheet";
 import { OnboardingScreen } from "@/components/nutra/onboarding";
 import { LockScreen } from "@/components/nutra/lock-screen";
+import { ResetPasswordScreen } from "@/components/nutra/reset-password-screen";
 import { GsapEntrance } from "@/components/nutra/gsap-entrance";
 import { Splash, useColdStart } from "@/components/nutra/splash";
 import { VideoLoader } from "@/components/nutra/video-loader";
@@ -127,7 +128,7 @@ function AppShell() {
   const sheet = useAppStore((s) => s.sheet);
   const closeSheet = useAppStore((s) => s.closeSheet);
   const locked = useAppStore((s) => s.locked);
-  const { user, loading: authLoading } = useAuth();
+  const { user, loading: authLoading, recovering, clearRecovering } = useAuth();
   const { data: today, isLoading, isError, isFetching, refetch } = useToday(undefined, !!user && !locked);
 
   const [pendingFood, setPendingFood] = useState<PendingFood | null>(null);
@@ -147,6 +148,30 @@ function AppShell() {
       cancelled = true;
     };
   }, []);
+
+  // password-reset link lands on /?recovery=1 (via /auth/callback)
+  const [recoveryParam, setRecoveryParam] = useState(false);
+  useEffect(() => {
+    queueMicrotask(() => {
+      if (new URLSearchParams(window.location.search).get("recovery") === "1") {
+        setRecoveryParam(true);
+      }
+    });
+  }, []);
+  const finishRecovery = () => {
+    setRecoveryParam(false);
+    clearRecovering();
+    window.history.replaceState(null, "", window.location.pathname);
+  };
+
+  // A live session always wins over the persisted lock flag: sign-in paths that
+  // leave the page (Google OAuth, email links) never reach unlockApp() themselves,
+  // so without this the app would re-lock a freshly signed-in user forever.
+  useEffect(() => {
+    if (user && sessionKnown && useAppStore.getState().locked) {
+      useAppStore.getState().unlockApp();
+    }
+  }, [user, sessionKnown]);
 
   const [mounted, setMounted] = useState(false);
   useEffect(() => {
@@ -175,6 +200,10 @@ function AppShell() {
         <BootLoader />
       </>
     );
+  }
+
+  if (user && (recovering || recoveryParam)) {
+    return <ResetPasswordScreen onDone={finishRecovery} />;
   }
 
   // Not logged in or app explicitly locked: render Auth UI / LockScreen

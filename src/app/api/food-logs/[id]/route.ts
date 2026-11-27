@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { createClient, getAuthUser } from "@/lib/supabase/server";
-import { jsonError } from "@/lib/server";
+import { clampNum, clampNumOrNull, jsonError } from "@/lib/server";
 import { mapFoodLogFromDb } from "@/lib/mappers";
 
 /** PATCH /api/food-logs/:id — edit grams and values */
@@ -15,28 +15,22 @@ export async function PATCH(
 
   try {
     const b = await req.json();
-    const num = (v: unknown) => {
-      const n = Number(v);
-      return Number.isFinite(n) ? n : 0;
-    };
-    const numOrNull = (v: unknown) => {
-      const n = Number(v);
-      return Number.isFinite(n) && n >= 0 ? n : null;
-    };
 
     const supabase = await createClient();
 
     const updates: Record<string, any> = {};
-    if (b.grams != null) updates.grams = Math.max(0, num(b.grams));
-    if (b.kcal != null) updates.kcal = Math.max(0, num(b.kcal));
-    if (b.proteinG != null) updates.protein_g = Math.max(0, num(b.proteinG));
-    if (b.carbsG != null) updates.carbs_g = Math.max(0, num(b.carbsG));
-    if (b.fatG != null) updates.fat_g = Math.max(0, num(b.fatG));
+    if (b.grams != null) updates.grams = clampNum(b.grams);
+    if (b.kcal != null) updates.kcal = clampNum(b.kcal);
+    if (b.proteinG != null) updates.protein_g = clampNum(b.proteinG);
+    if (b.carbsG != null) updates.carbs_g = clampNum(b.carbsG);
+    if (b.fatG != null) updates.fat_g = clampNum(b.fatG);
 
-    if (b.kcal100 !== undefined) updates.kcal100 = numOrNull(b.kcal100);
-    if (b.protein100 !== undefined) updates.protein100 = numOrNull(b.protein100);
-    if (b.carbs100 !== undefined) updates.carbs100 = numOrNull(b.carbs100);
-    if (b.fat100 !== undefined) updates.fat100 = numOrNull(b.fat100);
+    if (b.kcal100 !== undefined) updates.kcal100 = clampNumOrNull(b.kcal100);
+    if (b.protein100 !== undefined) updates.protein100 = clampNumOrNull(b.protein100);
+    if (b.carbs100 !== undefined) updates.carbs100 = clampNumOrNull(b.carbs100);
+    if (b.fat100 !== undefined) updates.fat100 = clampNumOrNull(b.fat100);
+
+    if (!Object.keys(updates).length) return jsonError("nothing to update", 400);
 
     const { data, error } = await supabase
       .from("food_logs")
@@ -68,13 +62,18 @@ export async function DELETE(
   const { id } = await params;
   const supabase = await createClient();
 
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from("food_logs")
     .delete()
     .eq("id", id)
-    .eq("user_id", user.id);
+    .eq("user_id", user.id)
+    .select("id");
 
   if (error) {
+    console.error("food_logs DELETE error:", error);
+    return jsonError("Failed to delete", 500);
+  }
+  if (!data?.length) {
     return jsonError("not found", 404);
   }
 
