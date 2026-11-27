@@ -21,6 +21,16 @@ export async function PATCH(
     if (typeof body.isFavorite === "boolean") {
       updates.is_favorite = body.isFavorite;
     }
+    // replace / remove the product photo (compressed data URL, same cap as POST)
+    if (body.imageUrl === null) {
+      updates.image_url = null;
+    } else if (
+      typeof body.imageUrl === "string" &&
+      body.imageUrl.startsWith("data:image/") &&
+      body.imageUrl.length < 400_000
+    ) {
+      updates.image_url = body.imageUrl;
+    }
 
     if (!Object.keys(updates).length) return jsonError("nothing to update", 400);
 

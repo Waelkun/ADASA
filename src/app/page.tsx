@@ -8,7 +8,7 @@ import { useI18n } from "@/lib/i18n";
 import { useAppStore } from "@/lib/store";
 import { useToday } from "@/lib/api";
 import { AuthProvider, useAuth } from "@/lib/auth-context";
-import type { PendingFood, ScanResult } from "@/lib/types";
+import type { MealEstimate, PendingFood, ScanResult } from "@/lib/types";
 import { BottomNav } from "@/components/nutra/bottom-nav";
 import { TodayScreen } from "@/components/nutra/screens/today";
 import { LogScreen } from "@/components/nutra/screens/log";
@@ -19,6 +19,8 @@ import { SettingsScreen } from "@/components/nutra/screens/settings";
 import { QuickAddSheet, WaterSheet, WeightSheet } from "@/components/nutra/sheets/quick-sheets";
 import { WorkoutSheet } from "@/components/nutra/sheets/workout-sheet";
 import { ScanSheet } from "@/components/nutra/sheets/scan-sheet";
+import { EstimateSheet } from "@/components/nutra/sheets/estimate-sheet";
+import { VoiceLogSheet } from "@/components/nutra/sheets/voice-log-sheet";
 import { FoodConfirmSheet } from "@/components/nutra/sheets/food-confirm-sheet";
 import { MealBuilderSheet } from "@/components/nutra/sheets/meal-builder-sheet";
 import { OnboardingScreen } from "@/components/nutra/onboarding";
@@ -75,6 +77,27 @@ function scanToPending(r: ScanResult, thumb?: string | null): PendingFood {
     salt100: r.per_100g?.salt_g ?? null,
     imageUrl: thumb ?? null,
     estimatedWeightG: r.estimated_weight_g ?? null,
+  };
+}
+
+/** AI meal estimate -> pending food (per-100g of the whole plate, default = whole meal) */
+function estimateToPending(r: MealEstimate, thumb: string | null): PendingFood {
+  return {
+    name: r.dish_name,
+    brand: null,
+    servingSizeG: null,
+    kcal100: r.per_100g.kcal,
+    protein100: r.per_100g.protein_g,
+    carbs100: r.per_100g.carbs_g,
+    fat100: r.per_100g.fat_g,
+    source: "scan",
+    confidence: r.confidence,
+    sanityOk: true,
+    notes: r.notes,
+    imageUrl: thumb,
+    estimatedWeightG: r.total_weight_g,
+    mealItems: r.items,
+    corrections: r.corrections,
   };
 }
 
@@ -350,6 +373,13 @@ function AppShell() {
       {/* sheets */}
       <QuickAddSheet />
       <ScanSheet onResult={handleScanResult} />
+      <EstimateSheet
+        onResult={(r, thumb) => {
+          closeSheet();
+          setPendingFood(estimateToPending(r, thumb));
+        }}
+      />
+      <VoiceLogSheet />
       <WaterSheet />
       <WeightSheet />
       <WorkoutSheet />

@@ -160,6 +160,55 @@ export interface ScanResult {
   source?: "ai" | "demo";
 }
 
+/** /api/estimate — AI calorie estimate of a whole meal (photo and/or description) */
+export interface MealEstimateItem {
+  name: string;
+  grams: number;
+  kcal: number;
+  protein_g: number;
+  carbs_g: number;
+  fat_g: number;
+}
+export interface MealEstimate {
+  dish_name: string;
+  items: MealEstimateItem[];
+  total_weight_g: number;
+  totals: { kcal: number; protein_g: number; carbs_g: number; fat_g: number };
+  per_100g: { kcal: number; protein_g: number; carbs_g: number; fat_g: number };
+  /** what the AI fixed in the user's description (Arabic sentences) */
+  corrections: string[];
+  confidence: number;
+  notes: string | null;
+}
+
+/** /api/voice-log — one parsed item from "I ate 4 slices of toast…" */
+export interface VoiceLogItem {
+  /** words from the user's sentence this item came from */
+  spoken: string;
+  quantity: number;
+  unit: "piece" | "gram" | "serving" | "ml";
+  /** resolved grams for the chosen food */
+  grams: number;
+  /** id of the matched food in My foods, or null (AI estimate) */
+  foodId: string | null;
+  /** how the match was made: exact = unique / named clearly, guess = picked best of several */
+  matchKind: "exact" | "guess" | "none";
+  /** other My-foods ids that could fit (asked when matchKind = guess) */
+  candidateIds: string[];
+  /** generic per-100g values when nothing in My foods matches */
+  estimate: { name: string; kcal100: number; protein100: number; carbs100: number; fat100: number; gramsPerPiece: number | null } | null;
+  /** grams per piece the AI assumed when the food has no serving size */
+  gramsPerPiece: number | null;
+  question: string | null;
+}
+export interface VoiceLogResult {
+  transcript: string;
+  items: VoiceLogItem[];
+  /** My-foods rows referenced by the items (matches + candidates) */
+  foods: Food[];
+  mealType: MealType | null;
+}
+
 /** Aggregated today payload */
 export interface TodayPayload {
   profile: Profile;
@@ -193,4 +242,7 @@ export interface PendingFood {
   imageUrl?: string | null;
   /** AI-estimated total weight in grams (meal photos) */
   estimatedWeightG?: number | null;
+  /** meal-estimate breakdown + what the AI corrected (estimate flow only) */
+  mealItems?: MealEstimateItem[];
+  corrections?: string[];
 }

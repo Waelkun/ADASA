@@ -8,6 +8,8 @@ export type SheetKind =
   | null
   | "quick-add"
   | "scan"
+  | "estimate"
+  | "voice-log"
   | "manual-food"
   | "meal-builder"
   | "water"

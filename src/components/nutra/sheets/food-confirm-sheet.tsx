@@ -1,9 +1,10 @@
 "use client";
 
 import React, { useMemo, useState, useRef } from "react";
-import { AlertTriangle, Check, Sparkles, Pencil } from "lucide-react";
+import { AlertTriangle, Check, Sparkles, Pencil, Camera, Wand2 } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
-import { useAddFoodLog, useCreateFood, localDayStr } from "@/lib/api";
+import { useAddFoodLog, useCreateFood, useUpdateFoodImage, localDayStr } from "@/lib/api";
+import { compressImage, makeThumbnail, photoTypeOk, IMAGE_ACCEPT } from "@/lib/image";
 import { useAppStore } from "@/lib/store";
 import { MEAL_TYPES, type MealType, type PendingFood } from "@/lib/types";
 import { SheetShell } from "./sheet-shell";
@@ -44,7 +45,9 @@ export function FoodConfirmSheet({
       open={open}
       onOpenChange={(o) => !o && onClose()}
       title={
-        food.source === "scan"
+        food.mealItems?.length
+          ? t("estimate_result")
+          : food.source === "scan"
           ? t("scan_result")
           : food.source === "manual"
             ? t("manual_title")
@@ -91,6 +94,34 @@ function FoodForm({ food, onClose }: { food: PendingFood; onClose: () => void })
     return h < 11 ? "breakfast" : h < 16 ? "lunch" : h < 22 ? "dinner" : "snack";
   });
   const [saveToFoods, setSaveToFoods] = useState(true);
+  const [imageUrl, setImageUrl] = useState<string | null>(food.imageUrl ?? null);
+  const photoInput = useRef<HTMLInputElement>(null);
+  const updateImage = useUpdateFoodImage();
+  const isEstimate = !!food.mealItems?.length;
+  const wholeG = Math.round(food.estimatedWeightG ?? 0);
+
+  /** pick a product photo: kept with the new food, or saved straight onto an existing one */
+  const pickPhoto = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file || !photoTypeOk(file)) return;
+    try {
+      const thumb = await makeThumbnail(await compressImage(file));
+      if (!thumb) return;
+      setImageUrl(thumb);
+      if (food.source === "myfoods" && food.id) {
+        updateImage.mutate(
+          { id: food.id, imageUrl: thumb },
+          {
+            onSuccess: () => toast.success(t("photo_saved")),
+            onError: () => toast.error(t("error_toast")),
+          }
+        );
+      }
+    } catch {
+      toast.error(t("error_toast"));
+    }
+  };
   const [advanced, setAdvanced] = useState(editable);
 
   const hasServing = !!food.servingSizeG && food.servingSizeG > 0;
@@ -152,7 +183,7 @@ function FoodForm({ food, onClose }: { food: PendingFood; onClose: () => void })
           satFat100: food.satFat100 ?? null,
           fiber100: food.fiber100 ?? null,
           salt100: food.salt100 ?? null,
-          imageUrl: food.imageUrl ?? null,
+          imageUrl: imageUrl ?? null,
         });
         foodId = created.id;
         createdFoodIdRef.current = created.id;
@@ -173,7 +204,7 @@ function FoodForm({ food, onClose }: { food: PendingFood; onClose: () => void })
         protein100: per100.p,
         carbs100: per100.c,
         fat100: per100.f,
-        imageUrl: food.imageUrl ?? undefined,
+        imageUrl: imageUrl ?? undefined,
       });
       toast.success(t("added_toast"));
       onClose();
@@ -184,7 +215,7 @@ function FoodForm({ food, onClose }: { food: PendingFood; onClose: () => void })
 
   return (
     <div className="flex flex-col">
-      <div className="max-h-[62vh] overflow-y-auto nutra-scroll flex flex-col gap-4">
+      <div className="max-h-[62dvh] overflow-y-auto nutra-scroll flex flex-col gap-4 -mx-1.5 px-1.5 pt-0.5">
         {/* scan meta — confidence /100, colored by value */}
         {food.source === "scan" && (
           <div className="flex items-center justify-between">
@@ -199,7 +230,7 @@ function FoodForm({ food, onClose }: { food: PendingFood; onClose: () => void })
               )}
             >
               <Sparkles className="size-3.5" />
-              {t("source_scan")} · {t("confidence")} {Math.round((food.confidence ?? 1) * 100)}/100
+              {isEstimate ? t("ai_estimate_badge") : t("source_scan")} · {t("confidence")} {Math.round((food.confidence ?? 1) * 100)}/100
             </span>
           </div>
         )}
@@ -213,10 +244,40 @@ function FoodForm({ food, onClose }: { food: PendingFood; onClose: () => void })
           </div>
         )}
 
+        {isEstimate && (
+          <MealEstimateCard
+            food={food}
+            wholeG={wholeG}
+            grams={grams}
+            onPick={(g) => {
+              setQtyMode("grams");
+              setGrams(g);
+            }}
+          />
+        )}
+
         {/* thumb + name / brand */}
         <div className="flex flex-col gap-2">
           <div className="flex items-center gap-3">
-            <ProductThumb src={food.imageUrl} name={name} className="size-14 rounded-2xl" />
+            <button
+              type="button"
+              onClick={() => photoInput.current?.click()}
+              aria-label={imageUrl ? t("change_photo") : t("add_photo")}
+              className="relative shrink-0 rounded-full active:scale-95 transition-transform"
+            >
+              <ProductThumb src={imageUrl} name={name || "?"} shape="circle" className="size-16" />
+              <span className="absolute -bottom-0.5 -end-0.5 size-6 grid place-items-center rounded-full bg-primary text-primary-foreground border-2 border-card">
+                <Camera className="size-3" />
+              </span>
+            </button>
+            <input
+              ref={photoInput}
+              type="file"
+              accept={IMAGE_ACCEPT}
+              className="hidden"
+              onChange={pickPhoto}
+              aria-hidden
+            />
             {editable ? (
               <div className="flex-1 min-w-0 flex flex-col gap-1.5">
                 <input
@@ -452,6 +513,13 @@ function FoodForm({ food, onClose }: { food: PendingFood; onClose: () => void })
           <div className="flex gap-2 mt-2 flex-wrap">
             {qtyMode === "grams" ? (
               <>
+                {wholeG > 0 && (
+                  <QuickChip
+                    label={`${t("whole_meal")} (${nf(wholeG)}${t("grams")})`}
+                    onClick={() => setGrams(wholeG)}
+                    active={Math.round(grams) === wholeG}
+                  />
+                )}
                 <QuickChip label={t("quick_50")} onClick={() => setGrams(50)} active={grams === 50} />
                 <QuickChip label={t("quick_100")} onClick={() => setGrams(100)} active={grams === 100} />
                 {hasServing && (
@@ -586,5 +654,90 @@ function QuickChip({
     >
       {label}
     </button>
+  );
+}
+
+/** meal-estimate summary: whole meal vs per-100 g (tapping sets the logged grams),
+ *  component breakdown, and what the AI corrected in the description */
+function MealEstimateCard({
+  food,
+  wholeG,
+  grams,
+  onPick,
+}: {
+  food: PendingFood;
+  wholeG: number;
+  grams: number;
+  onPick: (g: number) => void;
+}) {
+  const { t, nf } = useI18n();
+  const k100 = food.kcal100;
+  const wholeKcal = Math.round((k100 * wholeG) / 100);
+  const options = [
+    { g: wholeG, label: t("whole_meal"), kcal: wholeKcal, sub: `${nf(wholeG)} ${t("grams")}` },
+    { g: 100, label: t("per_100g_short"), kcal: Math.round(k100), sub: `100 ${t("grams")}` },
+  ];
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label={t("quantity")}>
+        {options.map((o) => {
+          const active = Math.round(grams) === o.g;
+          return (
+            <button
+              key={o.label}
+              type="button"
+              role="radio"
+              aria-checked={active}
+              onClick={() => onPick(o.g)}
+              className={cn(
+                "rounded-[20px] p-3 text-start border-2 transition-all active:scale-[0.97]",
+                active ? "border-primary bg-primary/8" : "border-border bg-secondary/40"
+              )}
+            >
+              <span className={cn("block text-xs font-bold", active ? "text-primary" : "text-muted-foreground")}>
+                {o.label}
+              </span>
+              <span className="flex items-baseline gap-1 mt-1">
+                <span className="nutra-hero-num text-2xl tabular">{nf(o.kcal)}</span>
+                <span className="text-xs font-bold text-muted-foreground">{t("kcal")}</span>
+              </span>
+              <span className="block text-xs text-muted-foreground tabular mt-0.5">{o.sub}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {!!food.corrections?.length && (
+        <div className="p-3.5 rounded-[18px] bg-water/10 border border-water/20 flex items-start gap-2.5 text-start">
+          <Wand2 className="size-4.5 text-water shrink-0 mt-0.5" />
+          <div className="flex flex-col gap-1">
+            <span className="text-xs font-bold text-water">{t("ai_corrected")}</span>
+            {food.corrections.map((c, i) => (
+              <p key={i} className="text-xs font-medium leading-relaxed">
+                {c}
+              </p>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <div className="rounded-[18px] border border-border/70 overflow-hidden">
+        <p className="px-3.5 py-2 text-xs font-bold text-muted-foreground bg-secondary/50">{t("meal_breakdown")}</p>
+        <ul className="divide-y divide-border/60">
+          {food.mealItems!.map((it, i) => (
+            <li key={i} className="px-3.5 py-2.5 flex items-center gap-3 text-sm">
+              <span className="flex-1 min-w-0 truncate font-semibold">{it.name}</span>
+              <span className="text-xs text-muted-foreground tabular shrink-0">
+                {nf(it.grams)}
+                {t("grams")}
+              </span>
+              <span className="w-20 text-end font-bold tabular shrink-0">
+                {nf(it.kcal)} <span className="text-xs font-medium text-muted-foreground">{t("kcal")}</span>
+              </span>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </div>
   );
 }

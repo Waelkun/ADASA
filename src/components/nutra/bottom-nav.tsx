@@ -121,7 +121,9 @@ export function BottomNav() {
       baseX: btn?.offsetLeft ?? 0,
       w: btn?.offsetWidth ?? 0,
     };
-    e.currentTarget.setPointerCapture?.(e.pointerId);
+    // NOTE: no pointer capture here — capturing on press retargets the click to
+    // the capsule, so mouse clicks on a tab never reached its button. Capture
+    // starts only once the press turns into a drag (see onPointerMove).
   };
 
   const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -131,6 +133,11 @@ export function BottomNav() {
     const dx = e.clientX - st.startX;
     if (!dragging.current && Math.abs(dx) > DRAG_SLOP) {
       dragging.current = true;
+      try {
+        e.currentTarget.setPointerCapture?.(e.pointerId);
+      } catch {
+        /* pointer already released */
+      }
       setAnim(false); // the finger owns the bubble now
       haptic(10);
       // jump the bubble under the finger, then track it 1:1
@@ -190,6 +197,7 @@ export function BottomNav() {
             onPointerUp={endPointer}
             onPointerCancel={endPointer}
             onLostPointerCapture={endPointer}
+            onPointerLeave={() => !dragging.current && endPointer()}
             style={{ touchAction: "none" }}
             className="relative flex-1 min-w-0 h-14 rounded-full bg-card/80 backdrop-blur-[20px] backdrop-saturate-[1.8] border border-border/60 shadow-[0_8px_24px_rgba(16,24,40,0.08)] overflow-hidden"
           >

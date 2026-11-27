@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useRef } from "react";
-import { ScanLine, PencilLine, GlassWater, Scale, Dumbbell, UtensilsCrossed } from "lucide-react";
+import { ScanLine, PencilLine, GlassWater, Scale, Dumbbell, UtensilsCrossed, Mic, Sparkles } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 import { useAppStore } from "@/lib/store";
 import { SheetShell } from "./sheet-shell";
@@ -27,6 +27,20 @@ export function QuickAddSheet() {
       hint: t("build_meal_hint"),
       color: "text-water bg-water/12",
       onClick: () => openSheet("meal-builder"),
+    },
+    {
+      icon: Mic,
+      label: t("voice_log"),
+      hint: t("voice_log_hint"),
+      color: "text-primary bg-primary/12",
+      onClick: () => openSheet("voice-log"),
+    },
+    {
+      icon: Sparkles,
+      label: t("estimate_meal"),
+      hint: t("estimate_meal_hint"),
+      color: "text-carbs-text bg-carbs/12",
+      onClick: () => openSheet("estimate"),
     },
     {
       icon: ScanLine,
@@ -64,12 +78,13 @@ export function QuickAddSheet() {
 
   return (
     <SheetShell open={sheet === "quick-add"} onOpenChange={(o) => !o && closeSheet()} title={t("quick_add")}>
-      <ul className="flex flex-col gap-1.5">
-        {items.map((it) => (
+      {/* food logging actions (with hints) */}
+      <ul className="flex flex-col gap-0.5">
+        {items.filter((it) => it.hint).map((it) => (
           <li key={it.label}>
             <button
               onClick={it.onClick}
-              className="w-full flex items-center gap-4 p-3 rounded-[20px] hover:bg-secondary/70 active:scale-[0.97] transition-all text-start min-h-[44px]"
+              className="w-full flex items-center gap-3.5 px-3 py-2.5 rounded-[20px] hover:bg-secondary/70 active:scale-[0.97] transition-all text-start min-h-[44px]"
             >
               <span className={`size-11 rounded-2xl grid place-items-center shrink-0 ${it.color}`}>
                 <it.icon className="size-5" />
@@ -84,6 +99,21 @@ export function QuickAddSheet() {
           </li>
         ))}
       </ul>
+      {/* body trackers: one compact row of tiles */}
+      <div className="grid grid-cols-3 gap-2 mt-2">
+        {items.filter((it) => !it.hint).map((it) => (
+          <button
+            key={it.label}
+            onClick={it.onClick}
+            className="flex flex-col items-center justify-center gap-1.5 py-3 rounded-[20px] bg-secondary/50 hover:bg-secondary active:scale-[0.97] transition-all min-h-[44px]"
+          >
+            <span className={`size-10 rounded-2xl grid place-items-center ${it.color}`}>
+              <it.icon className="size-5" />
+            </span>
+            <span className="text-xs font-bold">{it.label}</span>
+          </button>
+        ))}
+      </div>
       <button
         onClick={() => setTab("log")}
         className="mt-2 w-full text-center text-xs font-semibold text-primary min-h-[40px]"

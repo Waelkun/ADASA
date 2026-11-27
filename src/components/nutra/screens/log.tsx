@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { Search, Star, ScanLine, PencilLine, Package, X } from "lucide-react";
+import { Search, Star, ScanLine, PencilLine, Package, X, Mic, Sparkles } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 import { useFoods, useToggleFavorite } from "@/lib/api";
 import { useAppStore } from "@/lib/store";
@@ -38,6 +38,26 @@ export function LogScreen({ onPickFood }: { onPickFood: (f: PendingFood) => void
       {/* quick actions */}
       <div className="grid grid-cols-2 gap-3">
         <button
+          onClick={() => openSheet("voice-log")}
+          className="nutra-card p-4 flex flex-col items-start gap-2 text-start active:scale-[0.97] transition-transform"
+        >
+          <span className="size-10 rounded-2xl bg-primary/12 text-primary grid place-items-center">
+            <Mic className="size-5" />
+          </span>
+          <span className="text-sm font-bold">{t("voice_log")}</span>
+          <span className="text-xs text-muted-foreground leading-relaxed">{t("voice_log_hint")}</span>
+        </button>
+        <button
+          onClick={() => openSheet("estimate")}
+          className="nutra-card p-4 flex flex-col items-start gap-2 text-start active:scale-[0.97] transition-transform"
+        >
+          <span className="size-10 rounded-2xl bg-carbs/12 text-carbs-text grid place-items-center">
+            <Sparkles className="size-5" />
+          </span>
+          <span className="text-sm font-bold">{t("estimate_meal")}</span>
+          <span className="text-xs text-muted-foreground leading-relaxed">{t("estimate_meal_hint")}</span>
+        </button>
+        <button
           onClick={() => openSheet("scan")}
           className="nutra-card p-4 flex flex-col items-start gap-2 text-start active:scale-[0.97] transition-transform"
         >
@@ -51,7 +71,7 @@ export function LogScreen({ onPickFood }: { onPickFood: (f: PendingFood) => void
           onClick={() => openSheet("manual-food")}
           className="nutra-card p-4 flex flex-col items-start gap-2 text-start active:scale-[0.97] transition-transform"
         >
-          <span className="size-10 rounded-2xl bg-carbs/12 text-carbs-text grid place-items-center">
+          <span className="size-10 rounded-2xl bg-water/12 text-water grid place-items-center">
             <PencilLine className="size-5" />
           </span>
           <span className="text-sm font-bold">{t("manual_entry")}</span>
@@ -188,35 +208,43 @@ function FoodRow({
 }) {
   const { t, nf } = useI18n();
   return (
-    <li className="nutra-card px-4 py-3 flex items-center gap-3">
-      <button onClick={onPick} className="flex items-center gap-3 flex-1 min-w-0 text-start min-h-[44px]">
-        <ProductThumb src={food.imageUrl} name={food.name} />
-        <div className="min-w-0 flex-1">
-          <p className="text-sm font-semibold truncate">{food.name}</p>
-          <p className="text-xs text-muted-foreground truncate">
-            {food.brand ? `${food.brand} · ` : ""}
-            <span className="tabular">
-              {nf(food.kcal100)} {t("kcal")}/{t("per_100g")}
-            </span>
-          </p>
-        </div>
-        <div className="flex flex-col items-end shrink-0">
-          <span className="text-sm font-bold tabular">{nf(food.kcal100)}</span>
-          <span className="text-xs text-muted-foreground font-medium leading-normal">
-            {t("kcal")}/{t("per_100g")}
+    <li className="nutra-card p-3 ps-4 flex items-center gap-3">
+      {/* text block (start) — the whole row opens the add sheet */}
+      <button onClick={onPick} className="flex-1 min-w-0 text-start min-h-[64px] flex flex-col justify-center">
+        <p className="text-[15px] font-bold leading-snug line-clamp-2">{food.name}</p>
+        {food.brand && <p className="text-xs text-muted-foreground truncate mt-0.5">{food.brand}</p>}
+        <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
+          <span className="nutra-chip h-6 px-2 text-[11px] bg-primary/10 text-primary tabular">
+            {nf(food.kcal100)} {t("kcal")}
+            <span className="font-medium opacity-75">/{t("per_100g")}</span>
           </span>
+          {food.protein100 > 0 && (
+            <span className="nutra-chip h-6 px-2 text-[11px] bg-secondary text-muted-foreground tabular">
+              {nf(food.protein100, 1)}
+              {t("grams")} {t("protein")}
+            </span>
+          )}
         </div>
       </button>
-      <button
-        aria-label={`${t("favorites")}: ${food.name}`}
-        onClick={onToggleFav}
-        className={cn(
-          "size-11 grid place-items-center rounded-full transition-colors",
-          food.isFavorite ? "text-carbs-text" : "text-muted-foreground/40 hover:text-carbs-text"
-        )}
-      >
-        <Star className="size-5" fill={food.isFavorite ? "currentColor" : "none"} />
-      </button>
+
+      {/* product photo (end — left in RTL) + favourite badge */}
+      <div className="relative shrink-0">
+        <button onClick={onPick} tabIndex={-1} aria-hidden className="block rounded-full">
+          <ProductThumb src={food.imageUrl} name={food.name} shape="circle" className="size-16" />
+        </button>
+        <button
+          aria-label={`${t("favorites")}: ${food.name}`}
+          aria-pressed={food.isFavorite}
+          onClick={onToggleFav}
+          className={cn(
+            "absolute -top-1 -end-1 size-7 grid place-items-center rounded-full bg-card border border-border shadow-sm transition-colors",
+            "after:absolute after:-inset-2 after:content-['']",
+            food.isFavorite ? "text-carbs-text" : "text-muted-foreground/50 hover:text-carbs-text"
+          )}
+        >
+          <Star className="size-3.5" fill={food.isFavorite ? "currentColor" : "none"} />
+        </button>
+      </div>
     </li>
   );
 }

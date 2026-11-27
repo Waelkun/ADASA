@@ -5,7 +5,9 @@ import { useAppStore } from "./store";
 import type {
   Food,
   FoodLog,
+  MealEstimate,
   Profile,
+  VoiceLogResult,
   SavedMeal,
   SavedMealItem,
   ScanResult,
@@ -360,6 +362,34 @@ export function useScan() {
   return useMutation({
     mutationFn: (body: { labelImage?: string; frontImage?: string; note?: string }) =>
       jsend<ScanResult>("/api/scan", "POST", { ...body, dayDate: localDayStr() }),
+  });
+}
+
+/* ---------- AI meal estimate ---------- */
+
+export function useEstimateMeal() {
+  return useMutation({
+    mutationFn: (body: { image?: string; description?: string }) =>
+      jsend<MealEstimate>("/api/estimate", "POST", { ...body, dayDate: localDayStr() }),
+  });
+}
+
+/* ---------- voice / text logging ---------- */
+
+export function useVoiceLog() {
+  return useMutation({
+    mutationFn: (body: { audio?: string; text?: string }) =>
+      jsend<VoiceLogResult>("/api/voice-log", "POST", { ...body, dayDate: localDayStr() }),
+  });
+}
+
+/** change / remove a saved product's photo */
+export function useUpdateFoodImage() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, imageUrl }: { id: string; imageUrl: string | null }) =>
+      jsend<Food>(`/api/foods/${id}`, "PATCH", { imageUrl }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["foods"] }),
   });
 }
 

@@ -7,62 +7,7 @@ import { useAppStore } from "@/lib/store";
 import { useScan } from "@/lib/api";
 import type { ScanResult } from "@/lib/types";
 import { SheetShell } from "./sheet-shell";
-
-/** compress an image file client-side: max 1024px, JPEG 0.7 (target < 100 KB) */
-async function compressImage(file: File, maxDim = 1024, quality = 0.7): Promise<string> {
-  const bitmap = await createImageBitmap(file);
-  try {
-    const scale = Math.min(1, maxDim / Math.max(bitmap.width, bitmap.height));
-    const w = Math.max(1, Math.round(bitmap.width * scale));
-    const h = Math.max(1, Math.round(bitmap.height * scale));
-    const canvas = document.createElement("canvas");
-    canvas.width = w;
-    canvas.height = h;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) throw new Error("canvas unavailable");
-    ctx.drawImage(bitmap, 0, 0, w, h);
-    let dataUrl = canvas.toDataURL("image/jpeg", quality);
-    // If still large (>150,000 characters ~110 KB), reduce quality to stay safely within NVIDIA limits
-    if (dataUrl.length > 150_000) {
-      dataUrl = canvas.toDataURL("image/jpeg", 0.55);
-    }
-    return dataUrl;
-  } finally {
-    bitmap.close?.();
-  }
-}
-
-/** allowed photo types (item: gallery type check) */
-const OK_TYPES = ["image/jpeg", "image/png", "image/webp", "image/heic", "image/heif"];
-const OK_EXT = /\.(jpe?g|png|webp|heic|heif)$/i;
-function photoTypeOk(file: File): boolean {
-  // some browsers report an empty type for HEIC — fall back to the extension
-  return OK_TYPES.includes(file.type) || (!file.type && OK_EXT.test(file.name));
-}
-
-/** downscale any image source (data URL / URL) to a small square-ish thumbnail: 200px, JPEG 0.5 (~15-20 KB) */
-async function makeThumbnail(src: string, maxDim = 200, quality = 0.5): Promise<string | null> {
-  try {
-    const blob = await (await fetch(src)).blob();
-    const bitmap = await createImageBitmap(blob);
-    try {
-      const scale = Math.min(1, maxDim / Math.max(bitmap.width, bitmap.height));
-      const w = Math.max(1, Math.round(bitmap.width * scale));
-      const h = Math.max(1, Math.round(bitmap.height * scale));
-      const canvas = document.createElement("canvas");
-      canvas.width = w;
-      canvas.height = h;
-      const ctx = canvas.getContext("2d");
-      if (!ctx) return null;
-      ctx.drawImage(bitmap, 0, 0, w, h);
-      return canvas.toDataURL("image/jpeg", quality);
-    } finally {
-      bitmap.close?.();
-    }
-  } catch {
-    return null;
-  }
-}
+import { compressImage, makeThumbnail, photoTypeOk } from "@/lib/image";
 
 type ScanErrorKind =
   | "no_label"
@@ -126,7 +71,8 @@ export function ScanSheet({ onResult }: { onResult: (r: ScanResult, thumb: strin
       {
         onSuccess: async (r) => {
           // small compressed thumbnail kept with the entry (front photo preferred)
-          const thumb = await makeThumbnail(frontImg ?? labelImg);
+          // only the product/front photo makes a useful card image — a label photo is just text
+          const thumb = frontImg ? await makeThumbnail(frontImg) : null;
           onResult(r, thumb);
           setLabelImg(null);
           setFrontImg(null);

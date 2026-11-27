@@ -288,11 +288,12 @@ export function LockScreen({ name = "" }: { name?: string }) {
                   <span>{mode === "signup" ? t("google_signup") : t("google_login")}</span>
                 </button>
 
-                <div className="relative flex items-center justify-center my-1">
-                  <div className="border-t border-border w-full" />
-                  <span className="bg-background px-3 text-xs text-muted-foreground font-medium">
+                <div className="flex items-center gap-3 my-1" role="separator">
+                  <span className="h-px flex-1 bg-border" aria-hidden />
+                  <span className="shrink-0 whitespace-nowrap text-xs text-muted-foreground font-medium">
                     {t("or_email")}
                   </span>
+                  <span className="h-px flex-1 bg-border" aria-hidden />
                 </div>
               </>
             )}
