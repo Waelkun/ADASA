@@ -14,6 +14,7 @@ import { NumInput } from "../num-input";
 import { Segmented } from "../segmented";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import { MicButton } from "../mic-button";
 
 /**
  * Food confirmation sheet — used by scan result, my-foods pick and manual entry.
@@ -352,6 +353,7 @@ function FoodForm({ food, onClose }: { food: PendingFood; onClose: () => void })
             />
             {editable ? (
               <div className="flex-1 min-w-0 flex flex-col gap-1.5">
+                <div className="flex items-center gap-2">
                 <input
                   ref={nameInputRef}
                   value={name}
@@ -364,22 +366,34 @@ function FoodForm({ food, onClose }: { food: PendingFood; onClose: () => void })
                   aria-invalid={!!nameError}
                   aria-describedby={nameError ? "food-name-error" : undefined}
                   className={cn(
-                    "w-full h-13 rounded-[18px] bg-secondary px-4 text-base font-bold focus:outline-none focus:ring-2",
+                    "flex-1 min-w-0 h-13 rounded-[18px] bg-secondary px-4 text-base font-bold focus:outline-none focus:ring-2",
                     nameError ? "border border-destructive focus:ring-destructive" : "focus:ring-primary/40"
                   )}
                 />
+                <MicButton
+                  hint="food"
+                  size="sm"
+                  onText={(txt) => {
+                    setName(txt.replace(/[.،!?]+$/g, ""));
+                    if (nameError) setNameError(null);
+                  }}
+                />
+                </div>
                 {nameError && (
                   <p id="food-name-error" role="alert" className="text-xs text-destructive ps-1">
                     {nameError}
                   </p>
                 )}
+                <div className="flex items-center gap-2 mt-0.5">
                 <input
                   value={brand}
                   onChange={(e) => setBrand(e.target.value)}
                   placeholder={t("brand")}
                   aria-label={t("brand")}
-                  className="w-full h-11 rounded-full bg-secondary px-4 text-base font-medium focus:outline-none focus:ring-2 focus:ring-primary/40 mt-0.5"
+                  className="flex-1 min-w-0 h-11 rounded-full bg-secondary px-4 text-base font-medium focus:outline-none focus:ring-2 focus:ring-primary/40"
                 />
+                <MicButton hint="food" size="sm" onText={(txt) => setBrand(txt.replace(/[.،!?]+$/g, ""))} />
+                </div>
               </div>
             ) : (
               <div className="text-start min-w-0">

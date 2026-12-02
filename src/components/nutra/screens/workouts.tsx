@@ -5,41 +5,50 @@ import { ChevronRight, ChevronLeft, Dumbbell, Flame, CalendarCheck } from "lucid
 import { useI18n } from "@/lib/i18n";
 import { useWorkouts, useProfile } from "@/lib/api";
 import { useAppStore } from "@/lib/store";
-import { MUSCLE_GROUPS, type MuscleGroup } from "@/lib/types";
+import { MUSCLE_GROUPS, LEGACY_GROUPS } from "@/lib/types";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 
 const GROUP_COLORS: Record<string, string> = {
   chest: "#f97066",
-  back: "#10b981",
-  arms: "#f59e0b",
-  legs: "#14b8a6",
-  abs: "#7c3aed",
   shoulders: "#ec4899",
+  back: "#10b981",
+  traps: "#34d399",
+  biceps: "#f59e0b",
+  triceps: "#fb923c",
+  forearms: "#fcd34d",
+  abs: "#7c3aed",
+  lower_back: "#a78bfa",
+  quads: "#14b8a6",
+  hamstrings: "#0ea5e9",
+  glutes: "#f472b6",
+  calves: "#5eead4",
   cardio: "#06b6d4",
   other: "#94a3b8",
+  arms: "#f59e0b",
+  legs: "#14b8a6",
 };
 
-const GROUP_TEXT_COLORS: Record<string, string> = {
-  chest: "#0b1210",
-  back: "#0b1210",
-  arms: "#0b1210",
-  legs: "#0b1210",
-  abs: "#ffffff",
-  shoulders: "#0b1210",
-  cardio: "#0b1210",
-  other: "#0b1210",
-};
+const LIGHT_TEXT = new Set(["abs"]);
 
 const GROUP_LABEL_KEYS: Record<string, string> = {
   chest: "chest",
-  back: "back_m",
-  arms: "arms",
-  legs: "legs",
-  abs: "abs",
   shoulders: "shoulders",
+  back: "back_m",
+  traps: "traps",
+  biceps: "biceps",
+  triceps: "triceps",
+  forearms: "forearms",
+  abs: "abs",
+  lower_back: "lower_back",
+  quads: "quads",
+  hamstrings: "hamstrings",
+  glutes: "glutes",
+  calves: "calves",
   cardio: "cardio",
   other: "other",
+  arms: "arms",
+  legs: "legs",
 };
 
 export function groupColor(g: string) {
@@ -47,7 +56,7 @@ export function groupColor(g: string) {
 }
 
 export function groupTextColor(g: string) {
-  return GROUP_TEXT_COLORS[g] ?? "#0b1210";
+  return LIGHT_TEXT.has(g) ? "#ffffff" : "#0b1210";
 }
 
 export function groupLabelKey(g: string): string {
@@ -237,12 +246,12 @@ export function WorkoutsScreen() {
           {t("count_per_group")}
         </h2>
         <ul className="flex flex-col gap-3">
-          {MUSCLE_GROUPS.map((g) => {
+          {[...MUSCLE_GROUPS, ...LEGACY_GROUPS.filter((g) => (stats?.counts?.[g] ?? 0) > 0)].map((g) => {
             const count = stats?.counts?.[g] ?? 0;
             const last = stats?.lastTrained?.[g];
             return (
               <li key={g} className="flex items-center gap-3">
-                <span className="text-xs font-semibold w-14 shrink-0">
+                <span className="text-xs font-semibold w-20 shrink-0 truncate">
                   {t(groupLabelKey(g) as "chest")}
                 </span>
                 <div className="flex-1 h-2.5 rounded-full bg-secondary overflow-hidden">

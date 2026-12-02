@@ -13,6 +13,7 @@ import type { SavedMeal } from "@/lib/types";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { Segmented } from "../segmented";
+import { MicButton } from "../mic-button";
 
 export function LogScreen({ onPickFood }: { onPickFood: (f: PendingFood) => void }) {
   const { t, nf } = useI18n();
@@ -83,7 +84,8 @@ export function LogScreen({ onPickFood }: { onPickFood: (f: PendingFood) => void
       <MyMealsBar onPick={setAddingMeal} />
 
       {/* search */}
-      <div className="relative flex items-center">
+      <div className="flex items-center gap-2">
+      <div className="relative flex items-center flex-1 min-w-0">
         <Search className="absolute start-4 top-1/2 -translate-y-1/2 size-4.5 text-muted-foreground pointer-events-none" />
         <input
           value={q}
@@ -105,6 +107,8 @@ export function LogScreen({ onPickFood }: { onPickFood: (f: PendingFood) => void
             <X className="size-4.5" />
           </button>
         )}
+      </div>
+      <MicButton hint="food" onText={(txt) => setQ(txt.replace(/[.،,!?]+$/g, ""))} />
       </div>
 
       <Segmented

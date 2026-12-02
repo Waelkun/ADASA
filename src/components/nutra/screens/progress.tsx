@@ -14,7 +14,8 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { TrendingDown, TrendingUp, Scale, Flame, GlassWater } from "lucide-react";
+import { TrendingDown, TrendingUp, Scale, Flame, GlassWater, Dumbbell } from "lucide-react";
+import { groupColor, groupLabelKey } from "./workouts";
 import { useI18n } from "@/lib/i18n";
 import { useProgress, localDayStr } from "@/lib/api";
 import { useAppStore } from "@/lib/store";
@@ -118,7 +119,10 @@ export function ProgressScreen() {
       lo = custom.from <= custom.to ? custom.from : custom.to;
       hi = custom.from <= custom.to ? custom.to : custom.from;
     } else if (range === "all") {
-      lo = weights[0]?.date ?? today;
+      const firsts = [weights[0]?.date, data?.workouts?.[0]?.date, data?.dailyKcal?.[0]?.date].filter(
+        (d): d is string => !!d
+      );
+      lo = firsts.length ? firsts.sort()[0] : today;
       hi = today;
     } else {
       const n = RANGE_DAYS[range];
@@ -129,7 +133,7 @@ export function ProgressScreen() {
     const prevHi = localDayStr(new Date(new Date(lo + "T00:00:00").getTime() - DAY));
     const prevLo = localDayStr(new Date(new Date(lo + "T00:00:00").getTime() - lenDays * DAY));
     return { win: { lo, hi }, prev: { lo: prevLo, hi: prevHi } };
-  }, [range, custom, weights]);
+  }, [range, custom, weights, data?.workouts, data?.dailyKcal]);
 
   // ===== period-aware averages + trend vs the previous period =====
   const stats = useMemo(() => {
@@ -204,9 +208,8 @@ export function ProgressScreen() {
     );
   }
 
-  if (!weights.length) {
-    return (
-      <div className="nutra-card p-10 flex flex-col items-center gap-3 text-center mt-6">
+  const noWeightCard = (
+      <div className="nutra-card p-8 flex flex-col items-center gap-3 text-center">
         <Scale className="size-10 text-muted-foreground" />
         <p className="text-sm font-bold">{t("no_weight_yet")}</p>
         <p className="text-xs text-muted-foreground">{t("log_first_weight")}</p>
@@ -218,12 +221,12 @@ export function ProgressScreen() {
           {t("log_first_weight_cta")}
         </button>
       </div>
-    );
-  }
+  );
 
   return (
     <div className="flex flex-col gap-4">
       {/* hero */}
+      {weights.length > 0 && (
       <div className="flex items-end justify-between gap-3 px-1">
         <HeroNumber
           value={fmtW(latest)}
@@ -233,6 +236,7 @@ export function ProgressScreen() {
           invertDelta={data?.profile?.goalType !== "gain"}
         />
       </div>
+      )}
 
       <Segmented
         ariaLabel={t("progress")}
@@ -306,6 +310,8 @@ export function ProgressScreen() {
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
         <div className="flex flex-col gap-4">
+          {weights.length > 0 ? (
+          <>
           {/* weight chart */}
           <section className="nutra-card p-4 pt-5" aria-label={t("weight")}>
         <div
@@ -431,6 +437,12 @@ export function ProgressScreen() {
           unit={toGoal != null && toGoal > 0 ? unit : undefined}
         />
       </div>
+          </>
+          ) : (
+            noWeightCard
+          )}
+
+          <WorkoutsPeriodCard workouts={data?.workouts ?? []} win={win} prev={prev} />
     </div>
 
     <div className="flex flex-col gap-4">
@@ -552,5 +564,97 @@ export function ProgressScreen() {
       </div>
       </div>
     </div>
+  );
+}
+
+/** workouts in the selected period: training days (+ trend), weekly average, muscle split */
+function WorkoutsPeriodCard({
+  workouts,
+  win,
+  prev,
+}: {
+  workouts: { date: string; muscleGroups: string[]; durationMin: number | null }[];
+  win: { lo: string; hi: string };
+  prev: { lo: string; hi: string };
+}) {
+  const { t, nf } = useI18n();
+  const openSheet = useAppStore((s) => s.openSheet);
+
+  const { days, prevDays, perWeek, split, maxCount } = useMemo(() => {
+    const inWin = (d: string, w: { lo: string; hi: string }) => d >= w.lo && d <= w.hi;
+    const cur = workouts.filter((w) => inWin(w.date, win));
+    const prv = workouts.filter((w) => inWin(w.date, prev));
+    const uniq = (a: typeof workouts) => new Set(a.map((w) => w.date)).size;
+    const lenDays =
+      Math.round((new Date(win.hi + "T00:00:00").getTime() - new Date(win.lo + "T00:00:00").getTime()) / 86400000) + 1;
+    const counts: Record<string, number> = {};
+    for (const w of cur) for (const g of w.muscleGroups) counts[g] = (counts[g] ?? 0) + 1;
+    const split = Object.entries(counts).sort((a, b) => b[1] - a[1]);
+    return {
+      days: uniq(cur),
+      prevDays: prv.length ? uniq(prv) : null,
+      perWeek: lenDays >= 7 ? (uniq(cur) / lenDays) * 7 : null,
+      split,
+      maxCount: Math.max(1, ...split.map(([, c]) => c)),
+    };
+  }, [workouts, win, prev]);
+
+  const trend = prevDays != null ? days - prevDays : null;
+
+  return (
+    <section className="nutra-card p-5" aria-label={t("workouts_period")}>
+      <h2 className="text-sm font-bold flex items-center gap-2 mb-3">
+        <Dumbbell className="size-4 text-primary" />
+        {t("workouts_period")}
+      </h2>
+
+      <div className="flex items-end gap-6 mb-4">
+        <div>
+          <p className="text-xs font-medium text-muted-foreground">{t("training_days")}</p>
+          <p className="text-2xl font-bold tabular leading-tight">{nf(days)}</p>
+          {trend != null && trend !== 0 && (
+            <p className="text-xs font-bold tabular text-muted-foreground flex items-center gap-1 leading-normal">
+              {trend > 0 ? <TrendingUp className="size-3 text-primary" /> : <TrendingDown className="size-3 text-negative" />}
+              <span>{trend > 0 ? "+" : ""}{nf(trend)}</span>
+              {t("vs_prev_period")}
+            </p>
+          )}
+        </div>
+        {perWeek != null && (
+          <div>
+            <p className="text-xs font-medium text-muted-foreground">{t("per_week_avg")}</p>
+            <p className="text-2xl font-bold tabular leading-tight">{nf(perWeek, 1)}</p>
+          </div>
+        )}
+      </div>
+
+      <p className="text-xs font-semibold text-muted-foreground mb-2">{t("muscle_split_period")}</p>
+      {split.length === 0 ? (
+        <div className="flex items-center justify-between gap-3">
+          <p className="text-xs text-muted-foreground">{t("no_workouts_period")}</p>
+          <button
+            onClick={() => openSheet("workout", { workoutDate: localDayStr() })}
+            className="h-9 px-4 rounded-full bg-primary/12 text-primary text-xs font-bold shrink-0 active:scale-95 transition-transform"
+          >
+            {t("add_or_edit_day")}
+          </button>
+        </div>
+      ) : (
+        <ul className="flex flex-col gap-2.5">
+          {split.map(([g, c]) => (
+            <li key={g} className="flex items-center gap-3">
+              <span className="text-xs font-semibold w-20 shrink-0 truncate">{t(groupLabelKey(g) as "chest")}</span>
+              <div className="flex-1 h-2.5 rounded-full bg-secondary overflow-hidden">
+                <div
+                  className="h-full rounded-full transition-all duration-700"
+                  style={{ width: `${(c / maxCount) * 100}%`, background: groupColor(g) }}
+                />
+              </div>
+              <span className="text-xs font-bold tabular w-6 text-end">{nf(c)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }

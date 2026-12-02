@@ -12,6 +12,7 @@ import { ProductThumb } from "../product-thumb";
 import { NumInput } from "../num-input";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import { MicButton } from "../mic-button";
 
 const MAX_REC_MS = 60_000;
 
@@ -509,7 +510,8 @@ function FoodPicker({
 
   return (
     <div className="rounded-[18px] bg-secondary/50 p-2 flex flex-col gap-1.5">
-      <div className="relative">
+      <div className="flex items-center gap-2">
+      <div className="relative flex-1 min-w-0">
         <Search className="absolute start-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground pointer-events-none" />
         <input
           value={q}
@@ -518,6 +520,8 @@ function FoodPicker({
           aria-label={t("voice_search_foods")}
           className="w-full h-11 rounded-full bg-card border border-border ps-9 pe-3 text-base font-medium focus:outline-none focus:ring-2 focus:ring-primary/40"
         />
+      </div>
+      <MicButton hint="food" size="sm" onText={(txt) => setQ(txt.replace(/[.،,!?]+$/g, ""))} />
       </div>
       <ul className="max-h-56 overflow-y-auto nutra-scroll flex flex-col">
         {isLoading && !data ? (

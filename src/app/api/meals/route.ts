@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { createClient, getAuthUser } from "@/lib/supabase/server";
-import { clampNum, clampNumOrNull, jsonError } from "@/lib/server";
+import { jsonError } from "@/lib/server";
+import { sanitizeMealItems } from "@/lib/meal-items";
 import { mapSavedMealFromDb } from "@/lib/mappers";
 
 /**
@@ -34,30 +35,8 @@ export async function POST(req: NextRequest) {
     const b = await req.json();
     const name = typeof b?.name === "string" && b.name.trim() ? b.name.trim().slice(0, 60) : "";
     if (!name) return jsonError("name required", 400);
-    if (!Array.isArray(b?.items) || b.items.length === 0 || b.items.length > 50) {
-      return jsonError("items required (1-50)", 400);
-    }
-    const num = (v: unknown) => clampNum(v);
-    const numOrNull = (v: unknown) => clampNumOrNull(v);
-    const imgOk = (v: unknown): v is string =>
-      typeof v === "string" && v.startsWith("data:image/") && v.length < 400_000;
-    const str = (v: unknown, max: number) => (typeof v === "string" ? v.slice(0, max) : "");
-
-    // snapshot each item exactly as logged
-    const items = b.items.map((it: Record<string, unknown>) => ({
-      foodId: typeof it?.foodId === "string" && it.foodId ? it.foodId : null,
-      name: str(it?.name, 80) || "—",
-      grams: num(it?.grams),
-      kcal: num(it?.kcal),
-      proteinG: num(it?.proteinG),
-      carbsG: num(it?.carbsG),
-      fatG: num(it?.fatG),
-      kcal100: numOrNull(it?.kcal100),
-      protein100: numOrNull(it?.protein100),
-      carbs100: numOrNull(it?.carbs100),
-      fat100: numOrNull(it?.fat100),
-      imageUrl: imgOk(it?.imageUrl) ? it.imageUrl : null,
-    }));
+    const items = sanitizeMealItems(b?.items);
+    if (!items) return jsonError("items required (1-50)", 400);
 
     const supabase = await createClient();
     const { data, error } = await supabase

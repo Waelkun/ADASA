@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { createClient, getAuthUser } from "@/lib/supabase/server";
 import { jsonError } from "@/lib/server";
 import { mapWorkoutFromDb } from "@/lib/mappers";
+import { mergeGroups, sanitizeExercises } from "@/lib/exercises";
 
 /** DELETE /api/workouts/:id */
 export async function DELETE(
@@ -32,7 +33,7 @@ export async function DELETE(
   return Response.json({ ok: true });
 }
 
-/** PATCH /api/workouts/:id { muscleGroups?, durationMin?, note? } */
+/** PATCH /api/workouts/:id { muscleGroups?, exercises?, durationMin?, note? } */
 export async function PATCH(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
@@ -46,22 +47,21 @@ export async function PATCH(
     const b = await req.json();
     const updates: Record<string, any> = {};
 
-    if (Array.isArray(b.muscleGroups) && b.muscleGroups.length) {
-      const groups = b.muscleGroups.filter((g: unknown) =>
-        ["chest", "back", "arms", "legs", "abs", "shoulders", "cardio", "other"].includes(
-          g as string
-        )
-      );
+    // muscles + exercises are sent together by the sheet — recompute the union
+    if (Array.isArray(b.muscleGroups) || Array.isArray(b.exercises)) {
+      const exercises = sanitizeExercises(b.exercises);
+      const groups = mergeGroups(b.muscleGroups, exercises);
       if (!groups.length) return jsonError("no valid muscle groups", 400);
       updates.muscle_groups = groups;
+      if (Array.isArray(b.exercises)) updates.exercises = exercises;
     }
-    if (b.durationMin != null) {
+    if (b.durationMin !== undefined) {
       const d = Number(b.durationMin);
       updates.duration_min = Number.isFinite(d) && d > 0 && d < 600 ? Math.round(d) : null;
     }
     if (b.note !== undefined) {
       updates.note =
-        typeof b.note === "string" && b.note.trim() ? b.note.trim().slice(0, 200) : null;
+        typeof b.note === "string" && b.note.trim() ? b.note.trim().slice(0, 300) : null;
     }
 
     if (!Object.keys(updates).length) return jsonError("nothing to update", 400);

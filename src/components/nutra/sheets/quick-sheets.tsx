@@ -10,6 +10,7 @@ import { localDayStr } from "@/lib/api";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { kgToLb, lbToKg } from "@/lib/nutrition";
+import { MicButton, appendText } from "../mic-button";
 
 /* ================= Quick add menu ================= */
 
@@ -355,13 +356,16 @@ function WeightForm({
         )}
       </div>
 
-      <input
-        value={note}
-        onChange={(e) => setNote(e.target.value)}
-        placeholder={t("weight_note")}
-        aria-label={t("weight_note")}
-        className="w-full h-12 rounded-full bg-secondary px-5 text-base font-medium mb-4 focus:outline-none focus:ring-2 focus:ring-primary/40"
-      />
+      <div className="flex items-center gap-2 mb-4">
+        <input
+          value={note}
+          onChange={(e) => setNote(e.target.value)}
+          placeholder={t("weight_note")}
+          aria-label={t("weight_note")}
+          className="flex-1 min-w-0 h-12 rounded-full bg-secondary px-5 text-base font-medium focus:outline-none focus:ring-2 focus:ring-primary/40"
+        />
+        <MicButton onText={(txt) => setNote((n) => appendText(n, txt))} />
+      </div>
 
       <button
         onClick={save}

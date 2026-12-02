@@ -29,6 +29,7 @@ export async function GET(req: NextRequest) {
     foodLogsRes,
     waterLogsRes,
     streak,
+    workoutsRes,
   ] = await Promise.all([
     getUserProfile(supabase, user.id),
     supabase
@@ -47,6 +48,11 @@ export async function GET(req: NextRequest) {
       .eq("user_id", user.id)
       .gte("day_date", from56),
     calcStreak(supabase, user.id, today),
+    supabase
+      .from("workouts")
+      .select("date, muscle_groups, duration_min")
+      .eq("user_id", user.id)
+      .order("date", { ascending: true }),
   ]);
 
   const rawWeights = weightsRes.data || [];
@@ -134,5 +140,10 @@ export async function GET(req: NextRequest) {
     dailyWater,
     streak,
     loggedDays30: loggedDays.size,
+    workouts: (workoutsRes.data || []).map((w) => ({
+      date: String(w.date),
+      muscleGroups: Array.isArray(w.muscle_groups) ? w.muscle_groups : [],
+      durationMin: w.duration_min != null ? Number(w.duration_min) : null,
+    })),
   });
 }

@@ -9,6 +9,7 @@ import { SheetShell } from "./sheet-shell";
 import { ProductThumb } from "../product-thumb";
 import { NumInput } from "../num-input";
 import { toast } from "sonner";
+import { MicButton } from "../mic-button";
 
 /**
  * Per-100g values of a log entry — stored values if present,
@@ -141,6 +142,7 @@ function EditGramsForm({ log, onClose }: { log: FoodLog; onClose: () => void }) 
           maxLength={80}
           className="flex-1 min-w-0 h-12 rounded-[18px] bg-secondary px-4 text-base font-bold focus:outline-none focus:ring-2 focus:ring-primary/40"
         />
+        <MicButton hint="food" onText={(txt) => setName(txt.replace(/[.،!?]+$/g, "").slice(0, 80))} />
       </div>
 
       {/* meal */}

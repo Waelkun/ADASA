@@ -8,6 +8,7 @@ import { useScan } from "@/lib/api";
 import type { ScanResult } from "@/lib/types";
 import { SheetShell } from "./sheet-shell";
 import { compressImage, makeThumbnail, photoTypeOk } from "@/lib/image";
+import { MicButton, appendText } from "../mic-button";
 
 type ScanErrorKind =
   | "no_label"
@@ -200,6 +201,12 @@ export function ScanSheet({
       />
 
       {/* optional description / weight hint (trusted by the AI) — RTL textarea, 500 chars */}
+      <div className="relative mb-4">
+      <MicButton
+        hint="food"
+        className="absolute bottom-2.5 end-2.5 z-10"
+        onText={(txt) => setNote((n) => appendText(n, txt).slice(0, 500))}
+      />
       <textarea
         value={note}
         onChange={(e) => setNote(e.target.value)}
@@ -207,8 +214,9 @@ export function ScanSheet({
         aria-label={t("scan_note_field")}
         maxLength={500}
         rows={2}
-        className="w-full rounded-[18px] bg-card border border-border px-4 py-3 mb-4 text-base font-medium leading-relaxed placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/40 resize-none nutra-scroll shadow-[0_1px_2px_rgba(16,24,40,0.04)]"
+        className="block w-full rounded-[18px] bg-card border border-border ps-4 pe-14 py-3 text-base font-medium leading-relaxed placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/40 resize-none nutra-scroll shadow-[0_1px_2px_rgba(16,24,40,0.04)]"
       />
+      </div>
 
       {/* error */}
       {error && (

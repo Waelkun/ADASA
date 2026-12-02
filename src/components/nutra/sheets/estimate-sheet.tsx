@@ -8,6 +8,7 @@ import { useEstimateMeal } from "@/lib/api";
 import { compressImage, makeThumbnail, photoTypeOk, IMAGE_ACCEPT } from "@/lib/image";
 import type { MealEstimate } from "@/lib/types";
 import { SheetShell } from "./sheet-shell";
+import { MicButton, appendText } from "../mic-button";
 
 /**
  * "Guess my meal" — restaurant meals with no nutrition info.
@@ -147,6 +148,7 @@ export function EstimateSheet({
           {/* description */}
           <label className="flex flex-col gap-2">
             <span className="text-xs font-bold">{t("estimate_desc_label")}</span>
+            <span className="relative block">
             <textarea
               value={desc}
               onChange={(e) => {
@@ -156,8 +158,17 @@ export function EstimateSheet({
               placeholder={t("estimate_desc_ph")}
               maxLength={800}
               rows={3}
-              className="w-full rounded-[18px] bg-card border border-border px-4 py-3 text-base font-medium leading-relaxed placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/40 resize-none"
+              className="w-full rounded-[18px] bg-card border border-border ps-4 pe-14 py-3 text-base font-medium leading-relaxed placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/40 resize-none"
             />
+            <MicButton
+              hint="food"
+              className="absolute bottom-2.5 end-2.5"
+              onText={(txt) => {
+                setDesc((d) => appendText(d, txt).slice(0, 800));
+                setError(null);
+              }}
+            />
+            </span>
           </label>
 
           {error && (

@@ -171,6 +171,7 @@ CREATE TABLE IF NOT EXISTS public.workouts (
   user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
   date DATE NOT NULL,
   muscle_groups TEXT[] NOT NULL DEFAULT '{}',
+  exercises JSONB NOT NULL DEFAULT '[]'::jsonb, -- [{ name, muscle, sets: [{ reps, kg }] }]
   duration_min INTEGER,
   note TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT timezone('utc'::text, now())
@@ -197,6 +198,7 @@ CREATE TABLE IF NOT EXISTS public.scan_usage (
   user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
   day_date DATE NOT NULL DEFAULT CURRENT_DATE,
   count INTEGER NOT NULL DEFAULT 1 CHECK (count >= 0),
+  dictation_count INTEGER NOT NULL DEFAULT 0 CHECK (dictation_count >= 0), -- see migrations/20261202
   created_at TIMESTAMPTZ NOT NULL DEFAULT timezone('utc'::text, now()),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT timezone('utc'::text, now()),
   CONSTRAINT unique_user_day_scan UNIQUE (user_id, day_date)

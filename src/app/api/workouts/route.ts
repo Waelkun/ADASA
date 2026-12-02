@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { createClient, getAuthUser } from "@/lib/supabase/server";
 import { isDayStr, todayStr, jsonError } from "@/lib/server";
 import { mapWorkoutFromDb } from "@/lib/mappers";
+import { mergeGroups, sanitizeExercises } from "@/lib/exercises";
 
 /** GET /api/workouts?month=YYYY-MM — workouts in a month (+ stats) */
 export async function GET(req: NextRequest) {
@@ -94,26 +95,19 @@ export async function GET(req: NextRequest) {
   });
 }
 
-/** POST /api/workouts { date, muscleGroups: string[], durationMin?, note? } */
+/** POST /api/workouts { date, muscleGroups?: string[], exercises?: WorkoutExercise[], durationMin?, note? }
+ *  needs at least one muscle — picked directly or implied by an exercise */
 export async function POST(req: NextRequest) {
   const user = await getAuthUser();
   if (!user) return jsonError("Unauthorized", 401);
 
   try {
     const b = await req.json();
-    if (
-      typeof b?.date !== "string" ||
-      !/^\d{4}-\d{2}-\d{2}$/.test(b.date) ||
-      !Array.isArray(b.muscleGroups) ||
-      !b.muscleGroups.length
-    ) {
-      return jsonError("date and muscleGroups[] required", 400);
+    if (typeof b?.date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(b.date)) {
+      return jsonError("date required", 400);
     }
-    const validGroups = b.muscleGroups.filter((g: unknown) =>
-      ["chest", "back", "arms", "legs", "abs", "shoulders", "cardio", "other"].includes(
-        g as string
-      )
-    );
+    const exercises = sanitizeExercises(b.exercises);
+    const validGroups = mergeGroups(b.muscleGroups, exercises);
     if (!validGroups.length) {
       return jsonError("no valid muscle groups", 400);
     }
@@ -126,8 +120,9 @@ export async function POST(req: NextRequest) {
         user_id: user.id,
         date: b.date,
         muscle_groups: validGroups,
+        exercises,
         duration_min: Number.isFinite(dur) && dur > 0 && dur < 600 ? Math.round(dur) : null,
-        note: typeof b.note === "string" && b.note.trim() ? b.note.trim().slice(0, 200) : null,
+        note: typeof b.note === "string" && b.note.trim() ? b.note.trim().slice(0, 300) : null,
       })
       .select()
       .single();

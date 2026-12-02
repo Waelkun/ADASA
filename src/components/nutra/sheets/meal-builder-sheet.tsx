@@ -22,6 +22,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { NumInput } from "../num-input";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import { MicButton } from "../mic-button";
 
 /* ================= meal builder sheet ================= */
 
@@ -253,7 +254,8 @@ export function MealBuilderSheet() {
           </div>
 
           {/* search */}
-          <div className="relative">
+          <div className="flex items-center gap-2">
+          <div className="relative flex-1 min-w-0">
             <Search className="absolute start-4 top-1/2 -translate-y-1/2 size-4.5 text-muted-foreground" />
             <input
               value={q}
@@ -262,6 +264,8 @@ export function MealBuilderSheet() {
               aria-label={t("search_products")}
               className="w-full h-13 rounded-[22px] bg-card border border-border ps-11 pe-4 text-base font-medium placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/40 shadow-[0_1px_2px_rgba(16,24,40,0.04)]"
             />
+          </div>
+          <MicButton hint="food" onText={(txt) => setQ(txt.replace(/[.،,!?]+$/g, ""))} />
           </div>
 
           {/* existing flows stay available */}

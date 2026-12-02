@@ -15,6 +15,8 @@ import type {
   WaterLog,
   WeightEntry,
   Workout,
+  WorkoutExercise,
+  WorkoutSet,
 } from "./types";
 
 /* ---------- helpers ---------- */
@@ -274,11 +276,36 @@ export function useWorkouts(month: string) {
   });
 }
 
+export interface WorkoutBody {
+  date: string;
+  muscleGroups: string[];
+  exercises: WorkoutExercise[];
+  durationMin: number | null;
+  note: string | null;
+}
+
+export interface ExerciseHistoryItem {
+  name: string;
+  muscle: string;
+  count: number;
+  lastDate: string;
+  lastSets: WorkoutSet[];
+}
+
+/** the user's own exercises (from past workouts), most recent first */
+export function useExerciseHistory(enabled = true) {
+  return useQuery<ExerciseHistoryItem[]>({
+    queryKey: ["workouts", "history"],
+    queryFn: () => jget<ExerciseHistoryItem[]>("/api/workouts/history"),
+    enabled,
+    staleTime: 60_000,
+  });
+}
+
 export function useAddWorkout() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (body: { date: string; muscleGroups: string[]; durationMin?: number; note?: string }) =>
-      jsend<Workout>("/api/workouts", "POST", body),
+    mutationFn: (body: WorkoutBody) => jsend<Workout>("/api/workouts", "POST", body),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["workouts"] });
       qc.invalidateQueries({ queryKey: ["today"] });
@@ -289,7 +316,7 @@ export function useAddWorkout() {
 export function useUpdateWorkout() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, ...body }: { id: string; muscleGroups?: string[]; durationMin?: number; note?: string }) =>
+    mutationFn: ({ id, ...body }: Partial<WorkoutBody> & { id: string }) =>
       jsend<Workout>(`/api/workouts/${id}`, "PATCH", body),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["workouts"] });
@@ -313,6 +340,8 @@ export function useDeleteWorkout() {
 
 export interface ProgressPayload {
   profile: Profile;
+  /** all workout days (light) — period-aware workout stats */
+  workouts?: { date: string; muscleGroups: string[]; durationMin: number | null }[];
   weights: WeightEntry[];
   dailyKcal: { date: string; kcal: number }[];
   macroAvg: { protein: number; carbs: number; fat: number };
@@ -346,6 +375,15 @@ export function useCreateMeal() {
   return useMutation({
     mutationFn: (body: { name: string; items: SavedMealItem[] }) =>
       jsend<SavedMeal>("/api/meals", "POST", body),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["meals"] }),
+  });
+}
+
+export function useUpdateMeal() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...body }: { id: string; name?: string; items?: SavedMealItem[] }) =>
+      jsend<SavedMeal>(`/api/meals/${id}`, "PATCH", body),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["meals"] }),
   });
 }

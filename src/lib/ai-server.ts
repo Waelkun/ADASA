@@ -88,7 +88,12 @@ export async function groqJson(system: string, user: string, timeoutMs = 25_000)
 }
 
 /** Groq Whisper transcription of a base64 audio clip */
-export async function groqTranscribe(audio: { mimeType: string; data: string }): Promise<string> {
+const FOOD_STT_HINT = "أكلت 4 قطع توست أسمر، صدر دجاج 150 غرام، رز، كبسة، لبن، بيض. I ate toast, rice, chicken.";
+
+export async function groqTranscribe(
+  audio: { mimeType: string; data: string },
+  hint: string = FOOD_STT_HINT
+): Promise<string> {
   const key = getGroqKey();
   if (!key) throw new Error("GROQ key missing");
   const ext = audio.mimeType.includes("mp4") || audio.mimeType.includes("m4a")
@@ -106,7 +111,7 @@ export async function groqTranscribe(audio: { mimeType: string; data: string }):
   form.append("response_format", "json");
   form.append("temperature", "0");
   // vocabulary hint — keeps food words and numbers spelled sensibly
-  form.append("prompt", "أكلت 4 قطع توست أسمر، صدر دجاج 150 غرام، رز، كبسة، لبن، بيض. I ate toast, rice, chicken.");
+  form.append("prompt", hint);
   return withTimeout(30_000, async (signal) => {
     const res = await fetch("https://api.groq.com/openai/v1/audio/transcriptions", {
       method: "POST",
@@ -146,6 +151,21 @@ export async function reserveAiCall(supabase: Supa, userId: string, day: string,
   if (row) await supabase.from("scan_usage").update({ count: count + 1 }).eq("id", row.id);
   else await supabase.from("scan_usage").insert({ user_id: userId, day_date: day, count: 1 });
   return true;
+}
+
+/** separate, generous daily counter for plain dictation (speech → text only).
+ *  Fails open if the RPC is missing — dictation is cheap and must not break typing. */
+export async function reserveDictation(supabase: Supa, day: string, limit: number): Promise<boolean> {
+  const { data, error } = await supabase.rpc("reserve_dictation", { p_day: day, p_limit: limit });
+  if (error) {
+    console.warn("[AI] reserve_dictation RPC unavailable:", error.message);
+    return true;
+  }
+  return data === true;
+}
+
+export function dictationLimit(): number {
+  return Number(process.env.DICTATION_DAILY_LIMIT) || 100;
 }
 
 export function dailyLimit(): number {

@@ -104,6 +104,7 @@ export function mapWorkoutFromDb(row: Record<string, any>): Workout {
       : typeof row.muscle_groups === "string" && row.muscle_groups.trim()
       ? row.muscle_groups.split(",").map((s) => s.trim())
       : [],
+    exercises: Array.isArray(row.exercises) ? row.exercises : [],
     durationMin: row.duration_min != null ? Number(row.duration_min) : null,
     note: row.note ?? null,
   };

@@ -81,10 +81,23 @@ export interface WeightEntry {
   note?: string | null;
 }
 
+export interface WorkoutSet {
+  reps: number | null;
+  kg: number | null;
+}
+
+/** one exercise inside a workout day — e.g. «بنش برس» with its sets */
+export interface WorkoutExercise {
+  name: string;
+  muscle: string; // MuscleGroup
+  sets: WorkoutSet[];
+}
+
 export interface Workout {
   id: string;
   date: string; // YYYY-MM-DD
   muscleGroups: string[];
+  exercises: WorkoutExercise[];
   durationMin: number | null;
   note: string | null;
 }
@@ -114,23 +127,53 @@ export interface SavedMeal {
 
 export type MuscleGroup =
   | "chest"
-  | "back"
-  | "arms"
-  | "legs"
-  | "abs"
   | "shoulders"
+  | "back"
+  | "traps"
+  | "biceps"
+  | "triceps"
+  | "forearms"
+  | "abs"
+  | "lower_back"
+  | "quads"
+  | "hamstrings"
+  | "glutes"
+  | "calves"
   | "cardio"
-  | "other";
+  | "other"
+  // legacy (older entries) — still displayed, no longer offered in the picker
+  | "arms"
+  | "legs";
 
+/** muscles offered in the picker (legacy "arms"/"legs" excluded) */
 export const MUSCLE_GROUPS: MuscleGroup[] = [
   "chest",
-  "back",
-  "arms",
-  "legs",
-  "abs",
   "shoulders",
+  "back",
+  "traps",
+  "biceps",
+  "triceps",
+  "forearms",
+  "abs",
+  "lower_back",
+  "quads",
+  "hamstrings",
+  "glutes",
+  "calves",
   "cardio",
   "other",
+];
+
+export const LEGACY_GROUPS: MuscleGroup[] = ["arms", "legs"];
+export const ALL_GROUPS: MuscleGroup[] = [...MUSCLE_GROUPS, ...LEGACY_GROUPS];
+
+/** picker layout — muscles grouped by body region */
+export const MUSCLE_REGIONS: { key: string; groups: MuscleGroup[] }[] = [
+  { key: "region_upper", groups: ["chest", "shoulders", "back", "traps"] },
+  { key: "region_arms", groups: ["biceps", "triceps", "forearms"] },
+  { key: "region_core", groups: ["abs", "lower_back"] },
+  { key: "region_legs", groups: ["quads", "hamstrings", "glutes", "calves"] },
+  { key: "region_other", groups: ["cardio", "other"] },
 ];
 
 export const MEAL_TYPES: MealType[] = ["breakfast", "lunch", "dinner", "snack"];
